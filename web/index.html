@@ -20,12 +20,13 @@
 }
 * { box-sizing: border-box; }
 body { margin: 0 auto; max-width: 60rem; padding: 1rem; background: var(--bg); color: var(--text); font: 1rem/1.4 system-ui, sans-serif; }
-header, form, .row { display: flex; flex-wrap: wrap; gap: .75rem; align-items: center; }
-header { justify-content: space-between; }
-h1 { font-size: 1.25rem; margin: 0; }
+header, .row { display: flex; flex-wrap: wrap; gap: .75rem; align-items: center; }
+header { position: sticky; top: 0; z-index: 1; padding: .75rem 0; background: var(--bg); border-bottom: 1px solid var(--line); }
+h1 { font-size: 1.25rem; margin: 0 auto 0 0; }
 h2 { font-size: 1rem; margin: 0 0 .75rem; }
-section, form { background: var(--card); border: 1px solid var(--line); border-radius: .75rem; padding: 1rem; margin-top: 1rem; }
-form { align-items: end; }
+#watts { font-size: 1.5rem; font-weight: 600; font-variant-numeric: tabular-nums; }
+#mode { color: var(--muted); min-width: 9rem; }
+section { background: var(--card); border: 1px solid var(--line); border-radius: .75rem; padding: 1rem; margin-top: 1rem; }
 button, input { font: inherit; min-height: 2.75rem; border-radius: .5rem; border: 1px solid var(--line); padding: 0 1rem; }
 button { background: var(--card); color: var(--text); cursor: pointer; }
 button:disabled { opacity: .5; cursor: default; }
@@ -34,14 +35,22 @@ input { width: 8rem; background: var(--bg); color: var(--text); font-variant-num
 input[type=checkbox] { width: 1.5rem; min-height: 1.5rem; accent-color: var(--volt); }
 input:user-invalid { border: 2px solid var(--off); }
 label { display: grid; gap: .25rem; color: var(--muted); }
-#power { margin-left: auto; min-width: 10rem; font-weight: 600; color: #fff; background: var(--on); }
+#power { min-width: 9rem; font-weight: 600; color: #fff; background: var(--on); }
 #power[aria-pressed=true] { background: var(--off); }
+.channels { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 22rem), 1fr)); column-gap: 1rem; }
+.channel { --colour: var(--volt); }
+#current { --colour: var(--amp); }
+.channel h2 { margin: 0; color: var(--muted); }
+.big { margin: 0; font-size: 3.5rem; font-weight: 600; line-height: 1.1; color: var(--colour); font-variant-numeric: tabular-nums; }
+.field { display: flex; align-items: center; gap: .5rem; margin-top: .75rem; }
+.exact { font-size: 1.25rem; }
+.slider { width: 100%; padding: 0; margin: .5rem 0; accent-color: var(--colour); }
+.steps { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: .5rem; margin-top: .5rem; }
+.steps button { padding: 0 .25rem; }
 .values { display: grid; grid-template-columns: repeat(auto-fit, minmax(11rem, 1fr)); gap: 1rem; margin: 0; }
 .values dt { color: var(--muted); }
 .values dd { margin: 0; font-size: 2.75rem; font-weight: 600; line-height: 1.1; font-variant-numeric: tabular-nums; }
 .small dd { font-size: 1.25rem; }
-#volts { color: var(--volt); }
-#amps { color: var(--amp); }
 canvas { display: block; width: 100%; height: 16rem; }
 input[type=file] { width: auto; max-width: 100%; padding: .5rem; }
 a { color: var(--volt); }
@@ -51,26 +60,57 @@ a { color: var(--volt); }
 <body>
 <header>
 	<h1>P200 control panel</h1>
+	<span id="watts">–</span>
+	<span id="mode">–</span>
+	<button id="power" type="button" aria-pressed="false" disabled>Switch on</button>
 	<button id="connect" type="button">Connect</button>
 </header>
 <p id="status" role="status">Not connected.</p>
 <main>
-	<section aria-label="Output">
-		<dl class="values">
-			<div><dt>Voltage</dt><dd id="volts">–</dd></div>
-			<div><dt>Current</dt><dd id="amps">–</dd></div>
-			<div><dt>Power</dt><dd id="watts">–</dd></div>
-		</dl>
+	<div class="channels">
+	<section class="channel" id="voltage" aria-labelledby="voltage-title">
+		<h2 id="voltage-title">Voltage</h2>
+		<p class="big" id="volts">–</p>
+		<label class="field">Target <input class="exact" type="number" min="0.1" max="30" step="0.01" inputmode="decimal" disabled> V</label>
+		<input class="slider" type="range" min="0" max="1000" step="1" aria-label="Voltage target" disabled>
+		<div class="steps">
+			<button type="button" data-step="-1" aria-label="Voltage −1 V">−1</button>
+			<button type="button" data-step="-0.1" aria-label="Voltage −0.1 V">−0.1</button>
+			<button type="button" data-step="0.1" aria-label="Voltage +0.1 V">+0.1</button>
+			<button type="button" data-step="1" aria-label="Voltage +1 V">+1</button>
+		</div>
+		<div class="steps">
+			<button type="button" data-value="3.3">3.3 V</button>
+			<button type="button" data-value="5">5 V</button>
+			<button type="button" data-value="9">9 V</button>
+			<button type="button" data-value="12">12 V</button>
+			<button type="button" data-value="24">24 V</button>
+		</div>
 	</section>
-	<form id="target">
-		<label>Voltage (V) <input id="set-volts" type="number" min="1" max="30" step="0.01" required inputmode="decimal"></label>
-		<label>Current limit (A) <input id="set-amps" type="number" min="0.01" max="10" step="0.01" required inputmode="decimal"></label>
-		<button id="apply" disabled>Apply</button>
-		<button id="power" type="button" aria-pressed="false" disabled>Switch on</button>
-	</form>
+	<section class="channel" id="current" aria-labelledby="current-title">
+		<h2 id="current-title">Current</h2>
+		<p class="big" id="amps">–</p>
+		<label class="field">Limit <input class="exact" type="number" min="0.005" max="10" step="0.005" inputmode="decimal" disabled> A</label>
+		<input class="slider" type="range" min="0" max="1000" step="1" aria-label="Current limit" disabled>
+		<div class="steps">
+			<button type="button" data-step="-1" aria-label="Current −1 A">−1</button>
+			<button type="button" data-step="-0.1" aria-label="Current −0.1 A">−0.1</button>
+			<button type="button" data-step="-0.005" aria-label="Current −0.005 A">−0.005</button>
+			<button type="button" data-step="0.005" aria-label="Current +0.005 A">+0.005</button>
+			<button type="button" data-step="0.1" aria-label="Current +0.1 A">+0.1</button>
+			<button type="button" data-step="1" aria-label="Current +1 A">+1</button>
+		</div>
+		<div class="steps">
+			<button type="button" data-value="0.1">0.1 A</button>
+			<button type="button" data-value="0.5">0.5 A</button>
+			<button type="button" data-value="1">1 A</button>
+			<button type="button" data-value="3">3 A</button>
+			<button type="button" data-value="5">5 A</button>
+		</div>
+	</section>
+	</div>
 	<section aria-label="Details">
 		<dl class="values small">
-			<div><dt>State</dt><dd id="mode">–</dd></div>
 			<div><dt>Input</dt><dd id="input">–</dd></div>
 			<div><dt>Temperature</dt><dd id="temp">–</dd></div>
 			<div><dt>Power limit</dt><dd id="limit">–</dd></div>
@@ -107,7 +147,7 @@ const INTERVAL = 200, WINDOW = 5 * 60_000, KEEP = 4 * 3600_000;
 const MODES = { off: 'Off', cv: 'Holding voltage (CV)', cc: 'Current limit (CC)', cp: 'Power limit (CP)' };
 
 let port, reader, writer, buffer = '', queue = Promise.resolve();
-let history = [], editing = false, updating = false, session = Promise.resolve();
+let history = [], updating = false, session = Promise.resolve();
 
 const say = text => { if ($('status').textContent !== text) $('status').textContent = text; };
 
@@ -149,7 +189,7 @@ async function connect(chosen) {
 		say(`Connected, firmware ${info.split(' ')[1]}.`);
 		showSettings(await ask('config'));
 		setConnected(true);
-		editing = false;
+		wanted = undefined;
 		while (port === opening) {
 			if (!updating) show(await ask('read'));
 			await new Promise(done => setTimeout(done, INTERVAL));
@@ -174,7 +214,7 @@ function run(chosen) {
 /* ---- display ---- */
 function setConnected(yes) {
 	$('connect').textContent = yes ? 'Disconnect' : 'Connect';
-	$('apply').disabled = $('power').disabled = !yes;
+	enableControls(yes);
 	$('install').disabled = !yes || !$('file').files.length;
 	if (!yes) for (const id of ['volts', 'amps', 'watts', 'mode', 'input', 'temp', 'limit', 'time', 'energy']) $(id).textContent = '–';
 }
@@ -201,10 +241,8 @@ function show(text) {
 	$('energy').textContent = `${(r.mwh / 1000).toFixed(2)} Wh`;
 	$('power').textContent = on ? 'Switch off' : 'Switch on';
 	$('power').setAttribute('aria-pressed', on);
-	if (!editing) {
-		$('set-volts').value = (r.set_mv / 1000).toFixed(2);
-		$('set-amps').value = (r.set_ma / 1000).toFixed(2);
-	}
+	device = { mv: +r.set_mv, ma: +r.set_ma, on };
+	if (!wanted) showTarget(device);
 	const now = Date.now();
 	history.push({ now, volts, amps, vin: r.vin_mv / 1000, temp, mode: r.mode });
 	if (now - history[0].now > KEEP) history.shift();
@@ -253,6 +291,11 @@ const LABELS = { ramp_up: 'Ramp up (V/s)', ramp_down: 'Ramp down (V/s)', min_inp
 function showSettings(text) {
 	const fields = text.split(' ').map(entry => {
 		const [name, values] = entry.split('='), [value, min, max, decimals] = values.split(':').map(Number);
+		const channel = CHANNELS.find(c => c.id === name);
+		if (channel) {
+			Object.assign(channel, { min, max });
+			Object.assign($(name).querySelector('.exact'), { min: min / 1000, max: max / 1000 });
+		}
 		return { name, value, min, max, scale: 10 ** decimals, decimals };
 	}).filter(field => field.name in LABELS);
 	$('settings').replaceChildren(...fields.map(field => {
@@ -284,20 +327,76 @@ $('connect').onclick = async () => {
 	}
 };
 
-$('target').oninput = () => { editing = true; };
-$('target').onsubmit = async event => {
-	event.preventDefault();
-	const mv = Math.round($('set-volts').valueAsNumber * 1000), ma = Math.round($('set-amps').valueAsNumber * 1000);
+/* Targets. Steps, presets and typed values are sent at once, the slider when it is released. */
+let device = { mv: 5000, ma: 1000, on: false }, wanted, sendTimer, typing;
+const CHANNELS = [
+	{ id: 'voltage', key: 'mv', unit: 10, decimals: 2, min: 100, max: 30000, toSlider: v => v / 30, fromSlider: p => Math.round(p * 30 / 100) * 100 },
+	/* logarithmic, to set 0.05 A as easily as 5 A */
+	{ id: 'current', key: 'ma', unit: 5, decimals: 3, min: 5, max: 10000, toSlider: v => Math.log10(v / 5) * 1000 / Math.log10(2000), fromSlider: p => {
+		const v = 5 * 2000 ** (p / 1000), round = v < 100 ? 5 : v < 1000 ? 50 : 100;
+		return Math.round(v / round) * round;
+	} },
+];
+
+function showTarget(target) {
+	for (const c of CHANNELS) {
+		const card = $(c.id), exact = card.querySelector('.exact'), slider = card.querySelector('.slider'), v = target[c.key];
+		if (typing !== exact) exact.value = (v / 1000).toFixed(c.decimals);
+		if (Math.abs(slider.value - c.toSlider(v)) > 1) slider.value = c.toSlider(v);
+		slider.setAttribute('aria-valuetext', exact.value + (c.key === 'mv' ? ' volts' : ' amperes'));
+	}
+}
+
+function want(c, value, delay) {
+	wanted = { ...(wanted ?? device), [c.key]: Math.min(c.max, Math.max(c.min, Math.round(value / c.unit) * c.unit)) };
+	showTarget(wanted);
+	clearTimeout(sendTimer);
+	if (delay !== undefined) sendTimer = setTimeout(sendTarget, delay);
+}
+
+async function sendTarget() {
+	clearTimeout(sendTimer);
+	const target = wanted;
+	if (!target) return true;
+	const volts = (target.mv / 1000).toFixed(2), amps = (target.ma / 1000).toFixed(3);
+	const jump = device.on && target.mv > device.mv + 2000;
+	if (jump && !confirm(`The output is on. Raise it from ${(device.mv / 1000).toFixed(2)} V to ${volts} V?`)) {
+		wanted = undefined;
+		showTarget(device);
+		return false;
+	}
 	try {
-		const answer = await ask(`set ${mv} ${ma}`);
-		say(answer === 'ok' ? `Set to ${(mv / 1000).toFixed(2)} V, ${(ma / 1000).toFixed(2)} A.` : answer);
-		editing = false;
+		const answer = await ask(`set ${target.mv} ${target.ma}`);
+		say(answer === 'ok' ? `Set to ${volts} V, ${amps} A.` : answer);
+		if (answer === 'ok') Object.assign(device, { mv: target.mv, ma: target.ma });
 	} catch (error) { say(error.message); }
-};
+	if (wanted === target) wanted = undefined;
+	return true;
+}
+
+for (const c of CHANNELS) {
+	const card = $(c.id), exact = card.querySelector('.exact'), slider = card.querySelector('.slider');
+	const value = () => (wanted ?? device)[c.key];
+	slider.oninput = () => want(c, c.fromSlider(+slider.value));
+	slider.onchange = slider.onpointerup = sendTarget;
+	exact.oninput = () => { typing = exact; };
+	exact.onblur = () => { typing = undefined; if (!exact.checkValidity()) showTarget(wanted ?? device); };
+	exact.onchange = () => { typing = undefined; if (exact.reportValidity() && exact.value) want(c, exact.valueAsNumber * 1000, 0); };
+	card.onclick = event => {
+		const { step, value: preset } = event.target.closest('button')?.dataset ?? {};
+		if (step) want(c, value() + step * 1000, 250);
+		if (preset) want(c, preset * 1000, 0);
+	};
+}
+
+function enableControls(yes) {
+	for (const control of document.querySelectorAll('.channel input, .channel button, #power')) control.disabled = !yes;
+}
+enableControls(false);
 
 $('power').onclick = async () => {
 	const on = $('power').getAttribute('aria-pressed') !== 'true';
-	if (on && editing) { say('Apply or undo the changed values first.'); return; }
+	if (on && !await sendTarget()) return;
 	try {
 		const answer = await ask(on ? 'on' : 'off');
 		say(answer === 'ok' ? (on ? 'Output switched on.' : 'Output switched off.') : `Refused: ${answer.toLowerCase()}`);
@@ -329,7 +428,8 @@ $('install').onclick = async () => {
 		if ($('power').getAttribute('aria-pressed') === 'true') throw new Error('Switch the output off first.');
 		if (!confirm(`Install version ${version}? Do not unplug the P200 until it is running again.`)) return;
 		updating = true;
-		$('install').disabled = $('power').disabled = $('apply').disabled = true;
+		$('install').disabled = true;
+		enableControls(false);
 		say(`Installing version ${version}. Do not unplug the P200.`);
 		const data = new Uint8Array(Math.ceil(file.length / 4) * 4).fill(0xFF);
 		data.set(file);
@@ -346,7 +446,8 @@ $('install').onclick = async () => {
 		run(back);
 	} catch (error) {
 		say(`Update: ${error.message}`);
-		$('install').disabled = $('power').disabled = $('apply').disabled = !port;
+		$('install').disabled = !port;
+		enableControls(!!port);
 	} finally {
 		updating = false;
 		bar.hidden = true;
