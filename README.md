@@ -19,6 +19,7 @@ It installs over USB. You do not have to open the device, and you can go back to
 - 0.1–30 V and 0.01–10 A in steps of 0.01, above and below the input voltage
 - Constant voltage, current limit and power limit (100 W with the AC module, 210 W with DC input)
 - Brings the voltage down when switching off, so nothing is left on the terminals
+- USB-C charging port: shows voltage and power in the menu and counts it towards the 100 W of the AC module
 - Quiet fan control without speed jumps
 - Adjustable ramp speed, minimum input voltage and brightness, all saved
 - Shows how long the output has been on and the energy it delivered
@@ -26,7 +27,7 @@ It installs over USB. You do not have to open the device, and you can go back to
   [command line tool](tools/p200.py)
 - Updates over USB in seconds, without buttons or replugging
 
-Not supported: the USB-C charging port (this firmware does not configure or monitor it), sounds, other languages.
+Not supported: sounds, other languages.
 
 ### What has been tested
 

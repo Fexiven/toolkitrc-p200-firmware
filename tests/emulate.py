@@ -22,8 +22,50 @@ def need(ok, what):
         sys.exit(f"FAIL: {what}")
 
 
+class ChargingChip:
+    """I2C device at 0x3C with byte registers."""
+    def __init__(self):
+        self.regs = dict.fromkeys(range(256), 0)
+        self.present = True
+        self.scl = self.sda = self.pull = 1  # pull: level the chip puts on SDA
+        self.state, self.bits, self.reg, self.log = None, [], 0, []
+
+    def lines(self, scl, sda):
+        if self.scl and scl and sda != self.sda:
+            self.state, self.bits, self.pull = (None if sda else "address"), [], 1
+        elif scl and not self.scl and self.state:
+            self.bits.append(sda & self.pull)
+        elif self.scl and not scl and self.state:
+            self.falling()
+        self.scl, self.sda = scl, sda
+
+    def falling(self):
+        n = len(self.bits)
+        if n == 8 and self.state != "read":
+            value = int("".join(map(str, self.bits)), 2)
+            if self.state == "address":
+                if value >> 1 != 0x3C or not self.present:
+                    self.state = None
+                    return
+                self.next = "read" if value & 1 else "register"
+            elif self.state == "register":
+                self.reg, self.next = value, "write"
+            else:
+                self.regs[self.reg] = value
+                self.log.append((self.reg, value))
+            self.pull = 0
+        elif n == 9:
+            self.pull, self.bits = 1, []
+            self.state = None if self.state == "read" else self.next
+        if self.state == "read" and len(self.bits) < 8:
+            self.pull = self.regs[self.reg] >> (7 - len(self.bits)) & 1
+        elif self.state == "read":
+            self.pull = 1
+
+
 class Chip:
     def __init__(self, image, hse=True):
+        self.usbc = ChargingChip()
         self.regs = {0x40010804: 0x44444444, 0x40010C04: 0x44444444}
         self.hse = hse
         self.pc15 = 0
@@ -86,7 +128,7 @@ class Chip:
         if a == 0x40011008:
             return self.pc15 << 15 | self.pc_in
         if a == 0x40010C08:
-            return self.pb
+            return self.pb | (self.usbc.sda & self.usbc.pull) << 11
         if a == 0x40013008:
             return 2
         if a == 0x40012408:
@@ -105,7 +147,7 @@ class Chip:
         if a == 0x40003000 and v == 0xAAAA:
             self.feeds += 1
         if a in (0x40010C10, 0x40010C14):
-            need(v & 0xFFFF in (4, 8, 0xF0, 1 << 12, 1 << 15), f"GPIOB write touches another pin: {v:#x}")
+            need(v & 0xFFFF in (4, 8, 0xF0, 1 << 10, 1 << 11, 3 << 10, 1 << 12, 1 << 15), f"GPIOB write touches another pin: {v:#x}")
         if a in (0x40010810, 0x40010814):
             need(v & 0xFFFF in (1 << 4, 1 << 6, 1 << 10, 1 << 14, 1 << 15), f"GPIOA write touches another pin: {v:#x}")
         if a == 0x40021000:
@@ -141,6 +183,8 @@ class Chip:
             self.pb_out |= v & 0xFFFF
         if a == 0x40010C14:
             self.pb_out &= ~v
+        if a in (0x40010C10, 0x40010C14):
+            self.usbc.lines(self.pb_out >> 10 & 1, self.pb_out >> 11 & 1)
         if a in (0x40010804, 0x40010C04):
             self.regs[a] = v
         if a in (0x40010804, 0x40010C04, 0x40010810, 0x40010814, 0x40010C10, 0x40010C14):
@@ -463,7 +507,7 @@ def test_settings_and_fan(image):
     turn(c, 3)
     c.run(3000000)
     c.save_png(sys.argv[1].rsplit("/", 1)[0] + "/screen-menu.png")
-    lines = [c.text_at(6, 34 + 25 * i, 19, 2) for i in range(7)]
+    lines = [c.text_at(6, 34 + 25 * i, 19, 2) for i in range(8)]
     print("\n".join("    |" + x + "|" for x in lines))
     need(lines[0] == "RAMP UP       28V/S" and lines[2] == "MIN INPUT   10.0V  " and lines[4] == "SOFT OFF      ON   ",
          "menu text")
@@ -509,7 +553,7 @@ def test_settings_and_fan(image):
 
 def test_update(c, raw):
     raw = raw + b"\xff" * (-len(raw) % 4)
-    new = raw.replace(b"p200-open 0.2.0", b"p200-open 9.9.9")
+    new = raw.replace(b"p200-open 0.3.0", b"p200-open 9.9.9")
     need(new != raw, "version string found")
     keep = bytes(c.mu.mem_read(0x08000000, 0x9000))
     for bad in ("ustart b004", "ustart 0", "ustart 101", "w b000 0000", "w 0 000", "w 1 0000", "w fffffffe 0000"):
@@ -704,6 +748,16 @@ def test_output(c):
         c.run(3000)
     need(97 < float(watts) < 103, f"power on the screen: {watts!r}")
     c.save_png(sys.argv[1].rsplit("/", 1)[0] + "/screen-power.png")
+    c.usbc.regs.update({0x31: 0xD0, 0x32: 0x05, 0x33: 0x32, 0x35: 0x00})  # 20 V, 2 A
+    holds(3873, "100 W shared with 40 W at the USB-C port", "cp")
+    need(values(c)["max_w"] in ("59", "60"), "power budget")
+    c.usbc.present = False
+    holds(5000, "charging chip does not answer", "cp")
+    c.usbc.present = True
+    c.usbc.regs.update({0x31: 0xFF, 0x32: 0xFF, 0x33: 0xFF, 0x35: 0xFF})
+    c.run(3000000)
+    need(values(c)["max_w"] == "35", "nonsense from the chip leaves 35 W")
+    c.usbc.regs.update({0x31: 0, 0x32: 0, 0x33: 0, 0x35: 0})
     c.ac_module = False
     holds(6250, "the same load on a battery", "cv")
     ask(c, "set 30000 10000")
@@ -904,9 +958,14 @@ def main():
     need(len(c.control_in((0x80, 6, 0x100, 0), 18)) == 18, "enumerates again after a bus reset")
 
     configure(c)
+    for mv, off in ((9000, 1), (4300, 0), (23500, 0)):
+        c.adc = lambda c, ch, mv=mv: raw_mv(2, mv) if ch == 2 else IDLE_ADC[ch]
+        c.run(3000000)
+        need(c.usbc.regs[0x16] == off and c.usbc.regs[0x13] == 2, f"USB-C port at {mv} mV input")
     c.power_button()
     c.run(3000000)
     need(not c.pa_out & 1 << 10 and "on=0" in ask(c, "info"), "off stays off, USB still answers")
+    need(c.usbc.regs[0x16] == 1, "the USB-C port goes off with the P200")
     c.power_button()
     need(c.pa_out & 1 << 10 and "on=1" in ask(c, "info"), "the next press switches it on")
     c.pc15 = 1

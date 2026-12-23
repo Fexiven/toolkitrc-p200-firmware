@@ -6,6 +6,7 @@
 #include "panel.h"
 #include "settings.h"
 #include "ui.h"
+#include "usbc.h"
 
 /* Fixed-point number, right aligned in `width` characters. v has `have` decimals, show `show`. */
 static void format(char *b, int width, int32_t v, int have, int show)
@@ -149,7 +150,12 @@ static void draw_menu(void)
 	char t[6] = { '0' + s / 36000 % 10, '0' + s / 3600 % 10, ':', '0' + s / 600 % 6, '0' + s / 60 % 10, 0 };
 	menu_line(line++, "TIME ON", t, "H", GREY);
 	format(b, 5, out_mwh(), 3, out_mwh() < 99995 ? 2 : 1);
-	menu_line(line, "ENERGY", b, "WH", GREY);
+	menu_line(line++, "ENERGY", b, "WH", GREY);
+	char port[12] = "USB-C ";
+	format(port + 6, 4, usbc_mv, 3, 1);
+	port[10] = 'V';
+	format(b, 5, usbc_mv * usbc_ma / 1000, 3, 1);
+	menu_line(line, port, b, "W", GREY);
 	backlight(setting[BRIGHTNESS]);
 }
 

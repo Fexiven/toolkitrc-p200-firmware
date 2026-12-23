@@ -10,13 +10,14 @@
 #include "panel.h"
 #include "settings.h"
 #include "usb.h"
+#include "usbc.h"
 
 enum { PERIOD = 360, FRAC = 16 };       /* 200 kHz; on-times are kept in 1/16 counts */
 enum { MIN_ON = 30, MIN_OFF = 25, MAX_PERIOD = 9000 }; /* the drivers swallow pulses below about 18 */
 enum { REFRESH = 1000 * PERIOD };       /* an upper switch opens at least every 5 ms */
 
 enum { VIN_MAX = 30200 };                        /* mV */
-enum { AC_POWER = 100000, DC_POWER = 210000 };   /* mW */
+enum { AC_POWER = 100000, DC_POWER = 210000, USBC_MAX = 65000 }; /* mW */
 enum { FAST_MA = 14000, MAX_MA = 11500, REVERSE_MA = -500 };
 enum { VOUT_MAX = 30000 };
 enum { RETRIES = 50 };                  /* fast overcurrent events in a row */
@@ -171,7 +172,11 @@ void out_init(void)
 	stage_init();
 }
 
-int32_t out_max_power(void) { return on_ac_module() ? AC_POWER : DC_POWER; }
+/* The AC module also has to supply the USB-C port. */
+int32_t out_max_power(void)
+{
+	return on_ac_module() ? AC_POWER - limit(usbc_mv * usbc_ma / 1000, 0, USBC_MAX) : DC_POWER;
+}
 
 void out_start(int by_pc)
 {

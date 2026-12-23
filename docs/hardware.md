@@ -36,7 +36,7 @@ Never write below 0x08009000. Only the first 12 KB are write protected.
 | PB3 | backlight, TIM2 channel 2 |
 | PB9 | fan, TIM4 channel 4 |
 | PB8 | beeper (inferred), not used |
-| PB10, PB11 | I2C to the USB-C charging chip at address 0x3C, not used |
+| PB10, PB11 | I2C to the USB-C charging chip (SW35xx, inferred) at address 0x3C |
 | PA11, PA12 | USB |
 | PA15 | pull-up of USB D+: high = visible to the PC |
 

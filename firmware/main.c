@@ -13,6 +13,7 @@
 #include "settings.h"
 #include "ui.h"
 #include "usb.h"
+#include "usbc.h"
 
 void service(void)
 {
@@ -77,6 +78,7 @@ static void __attribute__((noreturn, used)) start(void)
 	adc_init();
 	out_init();
 	fan_init();
+	usbc_init();
 	settings_load();
 	usb_start();
 
@@ -92,6 +94,7 @@ static void __attribute__((noreturn, used)) start(void)
 			}
 		}
 		fan_poll();
+		usbc_poll();
 		settings_poll();
 		const char *line = usb_command();
 		if (line) {
