@@ -73,7 +73,6 @@ canvas { display: block; width: 100%; height: 16rem; }
 			<div><dt>Temperature</dt><dd id="temp">–</dd></div>
 			<div><dt>Power limit</dt><dd id="limit">–</dd></div>
 			<div><dt>Time on</dt><dd id="time">–</dd></div>
-			<div><dt>Charge</dt><dd id="charge">–</dd></div>
 			<div><dt>Energy</dt><dd id="energy">–</dd></div>
 		</dl>
 	</section>
@@ -159,7 +158,7 @@ const run = chosen => connect(chosen).then(() => say('Disconnected.'), error => 
 function setConnected(yes) {
 	$('connect').textContent = yes ? 'Disconnect' : 'Connect';
 	$('apply').disabled = $('power').disabled = !yes;
-	if (!yes) for (const id of ['volts', 'amps', 'watts', 'mode', 'input', 'temp', 'limit', 'time', 'charge', 'energy']) $(id).textContent = '–';
+	if (!yes) for (const id of ['volts', 'amps', 'watts', 'mode', 'input', 'temp', 'limit', 'time', 'energy']) $(id).textContent = '–';
 }
 
 /* NTC formula from docs/hardware.md */
@@ -181,7 +180,6 @@ function show(text) {
 	$('temp').textContent = `${temp.toFixed(1)} °C`;
 	$('limit').textContent = `${r.max_w} W`;
 	$('time').textContent = [r.s / 3600, r.s / 60 % 60, r.s % 60].map(n => String(Math.floor(n)).padStart(2, '0')).join(':');
-	$('charge').textContent = `${(r.mah / 1000).toFixed(3)} Ah`;
 	$('energy').textContent = `${(r.mwh / 1000).toFixed(2)} Wh`;
 	$('power').textContent = on ? 'Switch off' : 'Switch on';
 	$('power').setAttribute('aria-pressed', on);

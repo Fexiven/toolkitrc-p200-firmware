@@ -21,7 +21,7 @@ It installs over USB. You do not have to open the device, and you can go back to
 - Brings the voltage down when switching off, so nothing is left on the terminals
 - Quiet fan control without speed jumps
 - Adjustable ramp speed, minimum input voltage and brightness, all saved
-- Counts time, Ah and Wh
+- Shows how long the output has been on and the energy it delivered
 - [Control panel in the browser](web/index.html) with graph and CSV export, and a [command line tool](tools/p200.py)
 - Updates over USB in seconds, without buttons or replugging
 
