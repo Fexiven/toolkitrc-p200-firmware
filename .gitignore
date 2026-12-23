@@ -1,0 +1,10 @@
+__pycache__/
+/firmware/build/
+
+# official firmware and flash dumps contain ToolkitRC code
+/vendor/
+*.upga
+*.upg
+*.bin
+*.img
+.ruff_cache/
