@@ -64,13 +64,24 @@ plug it in again, a few times if needed. On Linux this helps until the next rest
 
 macOS is not recommended: it writes extra files to USB drives, which can damage the copy.
 
+### Backup (recommended)
+
+Every P200 has its own factory calibration. Installing firmware does not touch it, but a copy is good to have:
+
+```sh
+pip install pyserial
+python3 tools/p200.py dump backup.bin
+```
+
+This saves the whole flash memory, including the bootloader and the calibration. It only works while the open firmware is
+running and the output is off. Do not publish the file, it contains code from ToolkitRC.
+
 ### Update
 
 Once the open firmware is running, build the new version, open the [control panel](https://fexiven.github.io/toolkitrc-p200-firmware/), connect, choose
 `firmware/build/p200-open.raw` and click *Install*. Or use the command line:
 
 ```sh
-pip install pyserial
 python3 tools/p200.py update
 ```
 
