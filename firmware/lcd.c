@@ -1,5 +1,4 @@
 #include "hw.h"
-#include "font.h"
 #include "lcd.h"
 
 /* ---- screen: ST7789, 240x240, SPI1 mode 3. CS PA4, D/C PA6, reset PB2 ---- */
@@ -50,6 +49,8 @@ static void pixel(uint16_t c)
 }
 void lcd_fill(int x, int y, int w, int h, uint16_t c)
 {
+	if (!w)
+		return;
 	lcd_begin(x, y, w, h);
 	for (int j = 0; j < h; j++) {
 		for (int i = 0; i < w; i++)
@@ -58,25 +59,54 @@ void lcd_fill(int x, int y, int w, int h, uint16_t c)
 	}
 	lcd_end();
 }
-void lcd_char(int x, int y, char c, int scale, uint16_t fg)
+
+static int find(const struct font *f, char c)
 {
 	int g = 0;
-	while (font_chars[g] && font_chars[g] != c)
+	while (f->chars[g] && f->chars[g] != c)
 		g++;
-	if (!font_chars[g])
-		g = 0;
-	lcd_begin(x, y, 6 * scale, 8 * scale);
-	for (int j = 0; j < 8 * scale; j++)
-		for (int i = 0; i < 6 * scale; i++) {
-			int col = i / scale;
-			pixel(col < 5 && (font[g][col] >> (j / scale)) & 1 ? fg : BLACK);
-		}
-	lcd_end();
+	return f->chars[g] ? g : 0;
 }
-void lcd_text(int x, int y, const char *t, int scale, uint16_t fg)
+
+int lcd_width(const struct font *f, const char *t)
 {
-	for (; *t; t++, x += 6 * scale)
-		lcd_char(x, y, *t, scale, fg);
+	int w = 0;
+	while (*t)
+		w += f->width[find(f, *t++)];
+	return w;
+}
+
+/* a third steps from bg to fg */
+static uint16_t blend(uint16_t fg, uint16_t bg, int a)
+{
+	int r = (fg >> 11) * a + (bg >> 11) * (3 - a);
+	int g = (fg >> 5 & 63) * a + (bg >> 5 & 63) * (3 - a);
+	int b = (fg & 31) * a + (bg & 31) * (3 - a);
+	return r / 3 << 11 | g / 3 << 5 | b / 3;
+}
+
+void lcd_text(int x, int y, int w, const struct font *f, const char *t, enum align align, uint16_t fg, uint16_t bg)
+{
+	uint16_t colour[4];
+	for (int a = 0; a < 4; a++)
+		colour[a] = blend(fg, bg, a);
+	int pad = (w - lcd_width(f, t)) * (int)align / 2;
+
+	lcd_begin(x, y, w, f->height);
+	for (int row = 0; row < f->height; row++) {
+		int left = w;
+		for (int i = 0; i < pad; i++, left--)
+			pixel(bg);
+		for (const char *c = t; *c && left; c++) {
+			int g = find(f, *c), bit = row * f->width[g];
+			for (int i = 0; i < f->width[g] && left; i++, bit++, left--)
+				pixel(colour[f->data[f->offset[g] + bit / 4] >> (6 - bit % 4 * 2) & 3]);
+		}
+		for (; left; left--)
+			pixel(bg);
+		service();
+	}
+	lcd_end();
 }
 
 void lcd_init(void)
@@ -107,7 +137,7 @@ void lcd_init(void)
 	for (unsigned i = 0; i < sizeof init / sizeof init[0]; i++)
 		lcd_cmd(init[i][0], &init[i][1], 1);
 	lcd_cmd(0x21, 0, 0);
-	lcd_fill(0, 0, 240, 240, BLACK);
+	lcd_fill(0, 0, 240, 240, 0);
 	lcd_cmd(0x29, 0, 0);
 }
 

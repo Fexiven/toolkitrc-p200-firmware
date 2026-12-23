@@ -12,6 +12,7 @@ extern const char *out_message; /* why it is off, 0 = switched off normally */
 
 void out_init(void);
 int32_t out_mwh(void);       /* delivered since it was switched on */
+int out_on_ac(void);         /* running from the AC module */
 int32_t out_max_power(void); /* mW, depends on the supply */
 void out_start(int by_pc);
 void out_off(void);              /* ramps down, then stops */

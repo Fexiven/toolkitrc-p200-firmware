@@ -6,13 +6,13 @@
 #include "settings.h"
 
 const struct setting setting_info[SETTINGS] = {
-	[VOLTAGE]    = { "voltage", "VOLTAGE", "MV", 100, 30000, 10, 5000, 0 },
-	[CURRENT]    = { "current", "CURRENT", "MA", 10, 10000, 10, 1000, 0 },
-	[RAMP_UP]    = { "ramp_up", "RAMP UP", "V/S", 1, 50, 1, 25, 0 },
-	[RAMP_DOWN]  = { "ramp_down", "RAMP DOWN", "V/S", 1, 50, 1, 25, 0 },
-	[MIN_INPUT]  = { "min_input", "MIN INPUT", "V", 70, 280, 1, 100, 1 },
-	[BRIGHTNESS] = { "brightness", "BRIGHTNESS", "", 1, 10, 1, 10, 0 },
-	[SOFT_OFF]   = { "soft_off", "SOFT OFF", "", 0, 1, 1, 1, 0 },
+	[VOLTAGE]    = { "voltage", "Voltage", " mV", 100, 30000, 10, 5000, 0 },
+	[CURRENT]    = { "current", "Current", " mA", 10, 10000, 10, 1000, 0 },
+	[RAMP_UP]    = { "ramp_up", "Ramp up", " V/s", 1, 50, 1, 25, 0 },
+	[RAMP_DOWN]  = { "ramp_down", "Ramp down", " V/s", 1, 50, 1, 25, 0 },
+	[MIN_INPUT]  = { "min_input", "Min input", " V", 70, 280, 1, 100, 1 },
+	[BRIGHTNESS] = { "brightness", "Brightness", "", 1, 10, 1, 10, 0 },
+	[SOFT_OFF]   = { "soft_off", "Soft off", "", 0, 1, 1, 1, 0 },
 };
 int32_t setting[SETTINGS];
 

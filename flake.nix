@@ -17,6 +17,10 @@
             (pkgs.python3.withPackages (ps: [ ps.pycryptodome ps.pyserial ps.unicorn ]))
           ];
         };
+        font = pkgs.mkShell {
+          packages = [ (pkgs.python3.withPackages (ps: [ ps.pillow ])) ];
+          FONT = "${pkgs.dejavu_fonts}/share/fonts/truetype/DejaVuSansCondensed-Bold.ttf";
+        };
       });
     };
 }

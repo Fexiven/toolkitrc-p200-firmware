@@ -256,17 +256,31 @@ class Chip:
             self.fb[2 * (y * 240 + x0 + px % w) + half] = b
             self.pos += 1
 
-    def text_at(self, x, y, count, scale):
-        """Read text back from the drawn pixels, using the font table of the firmware."""
+    def text_at(self, x, y, w, name):
+        """Read the text in a label back from the drawn pixels, using the firmware's font."""
         src = pathlib.Path(__file__).parent.parent.joinpath("firmware/font.h").read_text()
-        chars = re.search(r'font_chars\[\] = "(.*)"', src)[1]
-        glyphs = [tuple(int(v, 16) for v in g.split(",")) for g in re.findall(r"\{((?:0x\w\w,?){5})\}", src)]
-        out = ""
-        for i in range(count):
-            cols = tuple(sum(any(self.fb[2 * ((y + r * scale) * 240 + x + (i * 6 + k) * scale):][:2]) << r
-                             for r in range(7)) for k in range(5))
-            out += chars[glyphs.index(cols)] if cols in glyphs else "?"
-        return out
+        height, chars = re.search(rf'struct font {name} = \{{ (\d+), "(.*)", {name}_width', src).groups()
+        chars = re.sub(r'\\(\d)""|\\(.)', lambda m: chr(int(m[1])) if m[1] else m[2], chars)
+        width, offset, data = ([int(v) for v in re.search(rf"{name}_{part}\[\] = \{{([^}}]*)\}}", src)[1].split(",") if v.strip()]
+                               for part in ("width", "offset", "data"))
+        rows = [[self.fb[2 * ((y + r) * 240 + c):][:2] for c in range(x, x + w)] for r in range(int(height))]
+        back = rows[0][0]
+
+        def ink(col, char_width):
+            return [p != back for row in rows for p in row[col:col + char_width]]
+        glyphs = [(c, n, [data[o + k // 4] >> 6 - k % 4 * 2 & 3 > 0 for k in range(n * int(height))])
+                  for c, n, o in zip(chars, width, offset, strict=True)]
+
+        def decode(col):
+            if not any(ink(col, w - col)):
+                return ""
+            for c, n, pixels in glyphs:
+                if n <= w - col and any(pixels) | (c == " ") and ink(col, n) == pixels:
+                    rest = decode(col + n)
+                    if rest is not None:
+                        return c + rest
+            return None
+        return next((t for t in map(decode, range(w)) if t is not None and not t.startswith(" ")), "?")
 
     def save_png(self, path):
         rows = b""
@@ -507,10 +521,11 @@ def test_settings_and_fan(image):
     turn(c, 3)
     c.run(3000000)
     c.save_png(sys.argv[1].rsplit("/", 1)[0] + "/screen-menu.png")
-    lines = [c.text_at(6, 34 + 25 * i, 19, 2) for i in range(8)]
-    print("\n".join("    |" + x + "|" for x in lines))
-    need(lines[0] == "RAMP UP       28V/S" and lines[2] == "MIN INPUT   10.0V  " and lines[4] == "SOFT OFF      ON   ",
+    lines = [(c.text_at(10, y, 100, "tiny"), c.text_at(110, y, 120, "tiny")) for y in range(32, 121, 22)]
+    print(lines)
+    need(lines[0] == ("Ramp up", "28 V/s") and lines[2] == ("Min input", "10.0 V") and lines[4] == ("Soft off", "On"),
          "menu text")
+    need(c.text_at(110, 219, 124, "tiny") == "Change \4V\5" and c.text_at(6, 219, 90, "tiny") == "\4A\5 \6Back", "bottom bar")
     config = dict(x.split("=") for x in ask(c, "config").split())
     need(config["ramp_up"] == "28:1:50:0" and config["voltage"] == "5000:100:30000:0", f"config: {config}")
     turn(c, 2, knob="A")
@@ -522,11 +537,17 @@ def test_settings_and_fan(image):
     need("set_mv=5000 set_ma=1000" in ask(c, "read"), "the menu leaves voltage and current alone")
     c.save_png(sys.argv[1].rsplit("/", 1)[0] + "/screen-menu.png")
     need(ask(c, "config brightness 3") == "ok", "brightness")
-    c.run(300000)
+    c.run(3000000)
     need(c.regs[0x40000038] == 300, "brightness reaches the backlight")
     for bad in ("config brightness 11", "config brightness 0", "config nothing 1", "config ramp_up", "config ramp_up 5 5"):
         need(ask(c, bad).startswith("error"), bad)
-    hold_left(c)
+    c.pc_in = 0x2000
+    c.run(1000000)
+    c.pc_in = 0x6000
+    c.run(1000000)
+    need("out=0" in ask(c, "read") and not any(c.duties), "the menu does not let the output be switched on")
+    press_left(c)
+    release(c)
     turn(c, 1)
     need("set_mv=5010" in ask(c, "read"), "closing the menu gives the knobs back")
 
@@ -707,11 +728,12 @@ def test_output(c):
     # screen
     start(12000)
     c.run(12000000)
-    while "?" in (big := c.text_at(40, 34, 5, 5)):  # a digit is being redrawn
+    while "?" in (big := c.text_at(122, 53, 114, "medium")):  # a digit is being redrawn
         c.run(3000)
-    target = c.text_at(54, 166, 5, 3)
+    target = c.text_at(168, 101, 68, "small")
+    need(c.text_at(110, 219, 124, "tiny") == "Output\6 \4V\5", "bottom bar")
     need(target == "12.00" and abs(float(big) - 12) < 0.05, f"screen shows {big!r}, target {target!r}")
-    need(c.text_at(36, 222, 5, 2).strip() == "23.5", "input voltage on the screen")
+    need(c.text_at(4, 158, 141, "large") == "0.0", "power on the screen")
 
     # current limit with resistors, a battery-like load, a lamp and a short circuit
     def holds(ma, what, mode="cc", tolerance=0.04):
@@ -744,7 +766,7 @@ def test_output(c):
     plant.load = ohms(4)
     holds(5000, "100 W on the AC module", "cp")
     c.run(12000000)
-    while "?" in (watts := c.text_at(70, 124, 5, 4)):
+    while "?" in (watts := c.text_at(4, 158, 141, "large")):
         c.run(3000)
     need(97 < float(watts) < 103, f"power on the screen: {watts!r}")
     c.save_png(sys.argv[1].rsplit("/", 1)[0] + "/screen-power.png")
@@ -755,7 +777,7 @@ def test_output(c):
     holds(5000, "charging chip does not answer", "cp")
     c.usbc.present = True
     c.usbc.regs.update({0x31: 0xFF, 0x32: 0xFF, 0x33: 0xFF, 0x35: 0xFF})
-    c.run(3000000)
+    c.run(12000000)
     need(values(c)["max_w"] == "35", "nonsense from the chip leaves 35 W")
     c.usbc.regs.update({0x31: 0, 0x32: 0, 0x33: 0, 0x35: 0})
     c.ac_module = False

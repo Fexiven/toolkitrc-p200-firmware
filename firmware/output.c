@@ -157,14 +157,14 @@ void out_off(void)
 
 int out_is_on(void) { return out_state && !ending; }
 
-static int on_ac_module(void) { return !(IDR(GPIOA) & 1u << 14); }
+int out_on_ac(void) { return !(IDR(GPIOA) & 1u << 14); }
 
 void out_init(void)
 {
 	BSRR(GPIOA) = 1u << 14; /* pull-up; the AC module pulls it low */
 	pin_mode(GPIOA, 14, 0x8);
 	delay_ms(1);
-	if (on_ac_module())
+	if (out_on_ac())
 		BSRR(GPIOB) = 1u << 15;
 	else
 		BRR(GPIOB) = 1u << 15;
@@ -175,7 +175,7 @@ void out_init(void)
 /* The AC module also has to supply the USB-C port. */
 int32_t out_max_power(void)
 {
-	return on_ac_module() ? AC_POWER - limit(usbc_mv * usbc_ma / 1000, 0, USBC_MAX) : DC_POWER;
+	return out_on_ac() ? AC_POWER - limit(usbc_mv * usbc_ma / 1000, 0, USBC_MAX) : DC_POWER;
 }
 
 void out_start(int by_pc)

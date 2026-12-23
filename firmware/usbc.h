@@ -4,5 +4,6 @@
 
 extern int32_t usbc_mv, usbc_ma; /* what the port delivers, 0 if the chip does not answer */
 
+const char *usbc_protocol(void); /* what was negotiated, "" if nothing */
 void usbc_init(void);
 void usbc_poll(void);
