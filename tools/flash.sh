@@ -4,6 +4,7 @@
 #   sudo tools/flash.sh FILE            # wait for the disk, then copy FILE
 #   sudo tools/flash.sh --check FILE    # only look for the disk, write nothing
 #   --force                             # accept a disk whose contents look unusual
+#   --port /dev/ttyACM0                 # restart a running open firmware into the bootloader
 #
 # Unplug everything, start this script, then plug in USB. Do not mount the disk first.
 set -eu
@@ -12,6 +13,7 @@ PRISTINE=44db470e9459a3b0b2af4e2d6456270ecf43ef1f2380a06897c29e29dc0cad83
 SRC=""
 DRY=""
 FORCE=""
+PORT=""
 WAIT=600
 
 die() { echo "error: $*" >&2; exit 1; }
@@ -20,7 +22,8 @@ while [ $# -gt 0 ]; do
 	case "$1" in
 	--check) DRY=1 ;;
 	--force) FORCE=1 ;;
-	-h|--help) sed -n '2,8p' "$0"; exit 0 ;;
+	--port) shift; PORT="${1:-}" ;;
+	-h|--help) sed -n '2,9p' "$0"; exit 0 ;;
 	-*) die "unknown option: $1" ;;
 	*) SRC="$1" ;;
 	esac
@@ -53,24 +56,14 @@ find_dev() {
 	return 1
 }
 
-# If our firmware is running, ask it to restart into the bootloader.
-ask_bootloader() {
-	for t in /sys/class/tty/ttyACM*; do
-		usb=$(readlink -f "$t/device/..") || continue
-		[ "$(cat "$usb/idVendor" 2>/dev/null):$(cat "$usb/idProduct" 2>/dev/null)" = "1209:0001" ] || continue
-		dev="/dev/${t##*/}"
-		echo "restarting $dev into the bootloader"
-		# shellcheck disable=SC2016
-		timeout 3 sh -c 'stty -F "$1" raw -echo && printf "bootloader\n" >"$1"' sh "$dev" || true
-		return 0
-	done
-}
-
 echo "waiting for the bootloader disk; official firmware: remove all power, then plug in USB, repeat if needed"
 n=0
 while ! DEV=$(find_dev); do
 	[ "$n" -lt "$WAIT" ] || die "no 0483:572a disk appeared"
-	ask_bootloader
+	# shellcheck disable=SC2016
+	if [ -e "$PORT" ]; then
+		timeout 3 sh -c 'stty -F "$1" raw -echo && printf "bootloader\n" >"$1"' sh "$PORT" || true
+	fi
 	sleep 3
 	n=$((n + 3))
 done

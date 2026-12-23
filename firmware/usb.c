@@ -5,9 +5,11 @@
 enum { STALL = 1, NAK = 2, VALID = 3 };
 enum { EP0_TX = 0x40, EP0_RX = 0x80, EP1_TX = 0xC0, EP1_RX = 0x100, EP2_TX = 0x140 };
 
+/* 16C0:27DD is shared by many CDC-ACM devices. Its rules: no serial number, and PC programs must
+ * not search for the device by this ID. See docs/usb-id.md. */
 static const uint8_t dev_desc[18] = {
-	18, 1, 0x00, 2, 2, 0, 0, 64, 0x09, 0x12, 0x01, 0x00, 0x00, 1, 1, 2, 3, 1
-}; /* 1209:0001 is the pid.codes ID for private testing and not unique */
+	18, 1, 0x00, 2, 2, 0, 0, 64, 0xC0, 0x16, 0xDD, 0x27, 0x00, 1, 1, 2, 0, 1
+};
 
 static const uint8_t cfg_desc[67] = {
 	9, 2, 67, 0, 2, 1, 0, 0x80, 50,
@@ -83,23 +85,11 @@ static void ep0_ack(void) { ep0_send(0, 0, 0); }
 
 static void send_string(int idx, uint32_t limit)
 {
-	static const char hex[] = "0123456789ABCDEF";
 	const char *s = idx == 1 ? "P200 open firmware" : "P200 power supply";
 	uint32_t n = 2;
-	if (idx == 3) {
-		const volatile uint8_t *uid = (const volatile uint8_t *)0x1FFFF7E8;
-		for (int i = 0; i < 12; i++) {
-			ep0_buf[n] = hex[uid[i] >> 4];
-			ep0_buf[n + 1] = 0;
-			ep0_buf[n + 2] = hex[uid[i] & 15];
-			ep0_buf[n + 3] = 0;
-			n += 4;
-		}
-	} else {
-		for (; *s; s++, n += 2) {
-			ep0_buf[n] = *s;
-			ep0_buf[n + 1] = 0;
-		}
+	for (; *s; s++, n += 2) {
+		ep0_buf[n] = *s;
+		ep0_buf[n + 1] = 0;
 	}
 	ep0_buf[0] = n;
 	ep0_buf[1] = 3;
@@ -134,7 +124,7 @@ static void handle_setup(void)
 		if (val >> 8 == 1) { ep0_send(dev_desc, sizeof dev_desc, len); return; }
 		if (val >> 8 == 2) { ep0_send(cfg_desc, sizeof cfg_desc, len); return; }
 		if (val == 0x300) { ep0_send(lang_desc, sizeof lang_desc, len); return; }
-		if (val >= 0x301 && val <= 0x303) { send_string(val & 0xFF, len); return; }
+		if (val >= 0x301 && val <= 0x302) { send_string(val & 0xFF, len); return; }
 		break;
 	case 0x0005: new_addr = val & 0x7F; ep0_ack(); return;
 	case 0x0009: /* SET_CONFIGURATION */

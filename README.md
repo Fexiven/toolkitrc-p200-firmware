@@ -43,14 +43,14 @@ Only the **V2** hardware is supported (official firmware 2.06 or later). Do not 
 
 ## Install
 
-You need a computer and a USB-A to USB-C data cable. There is no ready-made download yet, because the firmware still needs
-its own [USB ID](#usb-id). Until then, [build it](#build): this creates `firmware/build/p200-open.upga` for the first
-installation and `firmware/build/p200-open.raw` for updates. Also download the official firmware from
+You need a computer and a USB-A to USB-C data cable. Download `p200-open.upga` and, for Linux, `flash.sh` from the
+[releases](https://github.com/Fexiven/toolkitrc-p200-firmware/releases). Also download the official firmware from
 [ToolkitRC](https://download.toolkitrc.com/p200-v2/) first, so you can always go back.
 
 1. Disconnect **everything** from the P200: AC, DC input and the output.
 2. Copy the firmware to the P200:
-   - **Linux:** start `sudo tools/flash.sh firmware/build/p200-open.upga`, then plug in USB. Do not mount the disk yourself.
+   - **Linux:** install `mtools`, start `sudo sh flash.sh p200-open.upga`, then plug in USB. Do not mount
+     the disk yourself.
    - **Windows** (not tested with this firmware): plug in USB. A drive named `Toolkit` appears. Rename the file to
      `app.upg` and copy it there, as with an official update.
 3. Wait until the copy is finished, then unplug USB.
@@ -66,11 +66,12 @@ macOS is not recommended: it writes extra files to USB drives, which can damage 
 
 ### Backup (recommended)
 
-Every P200 has its own factory calibration. Installing firmware does not touch it, but a copy is good to have:
+Every P200 has its own factory calibration. Installing firmware does not touch it, but a copy is good to have. Get
+`p200.py` from the release. Without `--port` it lists the serial ports.
 
 ```sh
 pip install pyserial
-python3 tools/p200.py dump backup.bin
+python3 p200.py --port /dev/ttyACM0 dump backup.bin
 ```
 
 This saves the whole flash memory, including the bootloader and the calibration. It only works while the open firmware is
@@ -78,17 +79,18 @@ running and the output is off. Do not publish the file, it contains code from To
 
 ### Update
 
-Once the open firmware is running, build the new version, open the [control panel](https://fexiven.github.io/toolkitrc-p200-firmware/), connect, choose
-`firmware/build/p200-open.raw` and click *Install*. Or use the command line:
+Download `p200-open.raw` from the [releases](https://github.com/Fexiven/toolkitrc-p200-firmware/releases), open the
+[control panel](https://fexiven.github.io/toolkitrc-p200-firmware/), connect, choose the file and click *Install*. Or use
+the command line:
 
 ```sh
-python3 tools/p200.py update
+python3 p200.py --port /dev/ttyACM0 update p200-open.raw
 ```
 
 ### Back to the official firmware
 
-Do the same as in *Install*, with the official `app_eng.upga`. On Linux, `flash.sh` restarts the P200 into its
-bootloader by itself.
+Do the same as in *Install*, with the official `app_eng.upga`. On Linux, `flash.sh --port /dev/ttyACM0 app_eng.upga`
+restarts the P200 into its bootloader by itself.
 
 ## Use
 
@@ -124,15 +126,11 @@ Without Nix, install `arm-none-eabi-gcc`, `make` and `pip install -r requirement
 
 - [`docs/hardware.md`](docs/hardware.md): pins, power stage, measurement
 - [`docs/bootloader.md`](docs/bootloader.md): update format and how the bootloader behaves
+- [`docs/usb-id.md`](docs/usb-id.md): the shared USB ID and its conditions
 - New setting: one line in the table in `firmware/settings.c`. It then appears in the menu and in the PC commands.
 - New PC command: one function and one line in the table in `firmware/commands.c`.
 
 Reports from other P200 V2 units are very welcome, especially about long runs and high power.
-
-## USB ID
-
-The firmware uses `1209:0001`, the [pid.codes](https://pid.codes/1209/0001/) ID for private testing. It is not unique
-and must not be used in devices that are sold or passed on.
 
 ## License
 

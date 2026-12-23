@@ -811,7 +811,7 @@ def main():
     c.until(lambda: EPR + 0x40 in c.regs and c.regs[EPR + 0x40] == 0, "USB start")
     c.bus_reset()
     dev = c.control_in((0x80, 6, 0x100, 0), 64)
-    need(len(dev) == 18 and dev[8:12] == b"\x09\x12\x01\x00", "device descriptor")
+    need(len(dev) == 18 and dev[8:12] == b"\xc0\x16\xdd\x27", "device descriptor")
     c.control_out((0, 5, 42, 0))
     need(c.regs[EPR + 0x4C] == 0x80 | 42, "address applied after the status stage")
     need(len(c.control_in((0x80, 6, 0x200, 0), 9)) == 9, "short config read")
@@ -822,9 +822,10 @@ def main():
         need(cfg[i] > 1, "descriptor chain")
         i += cfg[i]
     need(i == 67, "descriptor chain ends exactly")
-    for n in range(4):
+    for n in range(3):
         s = c.control_in((0x80, 6, 0x300 + n, 0x409), 255)
         need(s[0] == len(s) and s[1] == 3, f"string {n}")
+    need(dev[16] == 0 and c.control_in((0x80, 6, 0x303, 0x409), 255) is None, "no serial number, the shared ID requires it")
     need(c.control_in((0x80, 6, 0x600, 0), 10) is None, "unknown descriptor stalls")
     c.control_out((0, 9, 1, 0))
     c.control_out((0x21, 0x20, 0, 0), bytes([0, 0x96, 0, 0, 0, 0, 8]))

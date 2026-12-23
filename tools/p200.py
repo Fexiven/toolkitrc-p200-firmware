@@ -1,8 +1,10 @@
 #!/usr/bin/env python3
 """Talk to the P200 open firmware over USB serial.
 
-p200.py info | read | watch | set VOLTS AMPS | on | off | config [NAME VALUE] | dump FILE
-        update [FILE] | bootloader    [--port PORT]
+p200.py --port PORT info | read | watch | set VOLTS AMPS | on | off | config [NAME VALUE]
+                    dump FILE | update [FILE] | bootloader
+
+Without --port it lists the serial ports.
 
 update      installs firmware/build/p200-open.raw (or FILE) and waits for it to start
 on, off      switches the output (needs AC or DC input power)
@@ -21,15 +23,8 @@ import serial
 from serial.tools import list_ports
 
 
-def find_ports():
-    return [p.device for p in list_ports.comports() if (p.vid, p.pid) == (0x1209, 0x0001) and "P200" in (p.product or "")]
-
-
-def find_port():
-    ports = find_ports()
-    if len(ports) != 1:
-        sys.exit(f"found {len(ports)} P200 serial ports, need exactly one (or use --port)")
-    return ports[0]
+def port_list():
+    return "\n".join(f"  {p.device}  {p.product or p.description}" for p in list_ports.comports()) or "  none"
 
 
 def ask(port, cmd):
@@ -89,23 +84,21 @@ def update(port, path):
     time.sleep(1)
     while time.time() < end:
         time.sleep(0.5)
-        found = find_ports()
-        if found:
-            try:
-                with serial.Serial(found[0], timeout=3) as new:
-                    print("after: ", ask(new, "info"))
-                return
-            except (OSError, serial.SerialException):
-                continue
-    sys.exit("the new firmware did not come back within 20 s")
+        with contextlib.suppress(OSError):
+            with serial.Serial(port.port, timeout=3) as new:
+                print("after: ", ask(new, "info"))
+            return
+    sys.exit(f"{port.port} did not come back within 20 s. The P200 may have another port now:\n{port_list()}")
 
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("command", choices=["info", "read", "watch", "set", "on", "off", "config", "dump", "update", "bootloader"])
     ap.add_argument("args", nargs="*", metavar="ARG")
-    ap.add_argument("--port")
+    ap.add_argument("--port", help="serial port of the P200, for example /dev/ttyACM0 or COM3")
     a = ap.parse_args()
+    if not a.port:
+        ap.error(f"choose the P200 with --port:\n{port_list()}")
     allowed = {"set": (2,), "config": (0, 2), "dump": (1,), "update": (0, 1)}.get(a.command, (0,))
     if len(a.args) not in allowed:
         ap.error(f"wrong number of arguments for {a.command}")
@@ -114,7 +107,7 @@ def main():
             target = [round(float(x) * 1000) for x in a.args]
         except (ValueError, OverflowError):
             ap.error("set needs two numbers, for example: set 12.0 2.5")
-    with serial.Serial(a.port or find_port(), timeout=3) as port:
+    with serial.Serial(a.port, timeout=3) as port:
         if a.command == "info":
             print(ask(port, "info"))
         elif a.command == "config":

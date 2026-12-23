@@ -147,7 +147,7 @@ a { color: var(--volt); }
 </main>
 <script type="module">
 const $ = id => document.getElementById(id);
-const FILTER = { usbVendorId: 0x1209, usbProductId: 0x0001 };
+const FILTER = { usbVendorId: 0x16C0, usbProductId: 0x27DD };
 const INTERVAL = 200, WINDOW = 5 * 60_000, KEEP = 4 * 3600_000;
 const MODES = { off: 'Off', cv: 'Holding voltage (CV)', cc: 'Current limit (CC)', cp: 'Power limit (CP)' };
 
@@ -441,9 +441,9 @@ $('install').onclick = async () => {
 			bar.value = i + 32;
 		}
 		await step(`uinstall ${data.length.toString(16)} ${crc32(data).toString(16)}`);
-		const back = await restarted(20_000);
 		port = undefined;
-		run(back);
+		await session;
+		say(`Version ${version} is being installed. Wait until the screen is back, then connect again.`);
 	} catch (error) {
 		say(`Update: ${error.message}`);
 		$('install').disabled = !port;
@@ -454,23 +454,6 @@ $('install').onclick = async () => {
 	}
 };
 
-/* Resolves when the P200 has disconnected and is back. */
-function restarted(timeout) {
-	return new Promise((resolve, reject) => {
-		const done = event => {
-			if (!isP200(event.target)) return;
-			clearTimeout(timer);
-			navigator.serial.removeEventListener('connect', done);
-			resolve(event.target);
-		};
-		const timer = setTimeout(() => {
-			navigator.serial.removeEventListener('connect', done);
-			reject(new Error('The P200 did not come back. Unplug it, plug it in again and connect.'));
-		}, timeout);
-		navigator.serial.addEventListener('connect', done);
-	});
-}
-
 $('save').onclick = () => {
 	const rows = history.map(p => [new Date(p.now).toISOString(), p.volts, p.amps, (p.volts * p.amps).toFixed(3), p.vin, p.temp.toFixed(1), p.mode].join());
 	const url = URL.createObjectURL(new Blob([['time,volts,amps,watts,input_volts,celsius,mode', ...rows].join('\n') + '\n'], { type: 'text/csv' }));
@@ -478,17 +461,7 @@ $('save').onclick = () => {
 	setTimeout(() => URL.revokeObjectURL(url), 1000);
 };
 
-function isP200(p) {
-	const info = p.getInfo();
-	return info.usbVendorId === FILTER.usbVendorId && info.usbProductId === FILTER.usbProductId;
-}
-
-if (navigator.serial) {
-	navigator.serial.getPorts().then(ports => {
-		const known = ports.find(isP200);
-		if (known) run(known);
-	});
-} else {
+if (!navigator.serial) {
 	$('connect').disabled = true;
 	say('This browser cannot talk to USB serial devices. Use Chromium, Chrome or Edge on a computer.');
 }
