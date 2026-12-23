@@ -176,9 +176,12 @@ void usb_poll(void)
 	}
 	e = USB_EPR(0);
 	if (e & 0x8000) {
-		uint32_t n = PMA(6) & 0x3FF;
 		USB_EPR(0) = (e & 0x070F) | 0x0080;
-		if (e & 0x0800) {
+		/* A SETUP that arrives while the packet before it is still pending is acknowledged by the
+		 * hardware but not reported. Its 8 bytes are in the buffer, no other packet has 8. */
+		uint32_t n = PMA(6) & 0x3FF;
+		int missed = n == 8 && !(USB_EPR(0) & 0x8000);
+		if (e & 0x0800 || missed) {
 			handle_setup();
 		} else if (ep0_out && n == 7) {
 			pma_get(EP0_RX, line_coding, 7);

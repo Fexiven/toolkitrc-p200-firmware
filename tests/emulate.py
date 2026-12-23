@@ -681,7 +681,7 @@ def test_output(c):
         settle(mv, f"start at {mv}")
 
     def stopped(why):
-        c.until(lambda: c.is_off(), f"{why} stops the output")
+        c.until(lambda: c.is_off() and values(c)["out"] == "0", f"{why} stops the output")
         v = values(c)
         need(v["out"] == "0" and v.get("why") == why, f"{why}: {v}")
 
@@ -908,6 +908,13 @@ def main():
     need(c.control_in((0xA1, 0x21, 0, 0), 7)[1] == 0x96, "line coding round trip")
     c.control_out((0x21, 0x22, 3, 0))
     need(c.stage() == OFF and c.pa_out & 1 << 15, "power stage held in off, USB pull-up on")
+    # the real chip swallows a SETUP that follows the previous status packet too quickly
+    c.control_in((0x80, 6, 0x100, 0), 18)
+    c.until(lambda: not c.epr[0] & 0x8000 and (c.epr[0] >> 12) & 3 == 3, "EP0 ready")
+    c.out(0, struct.pack("<BBHHH", 0x80, 6, 0x100, 0, 18), True)
+    c.epr[0] &= ~0x0800
+    need(c.in_(0)[:2] == b"\x12\x01", "a swallowed SETUP is answered")
+    c.out(0, b"")
     print("enumeration ok")
 
     c.out(1, b"info\n")
