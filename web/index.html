@@ -43,6 +43,8 @@ label { display: grid; gap: .25rem; color: var(--muted); }
 #volts { color: var(--volt); }
 #amps { color: var(--amp); }
 canvas { display: block; width: 100%; height: 16rem; }
+input[type=file] { width: auto; max-width: 100%; padding: .5rem; }
+a { color: var(--volt); }
 #status { min-height: 1.4em; margin: .75rem 0 0; }
 </style>
 </head>
@@ -87,6 +89,16 @@ canvas { display: block; width: 100%; height: 16rem; }
 		<h2 id="settings-title">Settings</h2>
 		<div class="row" id="settings">Connect to see them.</div>
 	</section>
+	<section aria-labelledby="update-title">
+		<h2 id="update-title">Firmware update</h2>
+		<div class="row">
+			<label>Firmware file (p200-open.raw) <input id="file" type="file" accept=".raw"></label>
+			<button id="install" type="button" disabled>Install</button>
+			<progress id="progress" value="0" hidden aria-label="Update progress"></progress>
+		</div>
+		<p>This works when the open firmware is already running. The official firmware cannot be updated from a web page:
+			see <a href="https://github.com/Fexiven/toolkitrc-p200-firmware#install">how to install it the first time</a>.</p>
+	</section>
 </main>
 <script type="module">
 const $ = id => document.getElementById(id);
@@ -95,7 +107,7 @@ const INTERVAL = 200, WINDOW = 5 * 60_000, KEEP = 4 * 3600_000;
 const MODES = { off: 'Off', cv: 'Holding voltage (CV)', cc: 'Current limit (CC)', cp: 'Power limit (CP)' };
 
 let port, reader, writer, buffer = '', queue = Promise.resolve();
-let history = [], editing = false;
+let history = [], editing = false, updating = false, session = Promise.resolve();
 
 const say = text => { if ($('status').textContent !== text) $('status').textContent = text; };
 
@@ -139,7 +151,7 @@ async function connect(chosen) {
 		setConnected(true);
 		editing = false;
 		while (port === opening) {
-			show(await ask('read'));
+			if (!updating) show(await ask('read'));
 			await new Promise(done => setTimeout(done, INTERVAL));
 		}
 	} finally {
@@ -152,12 +164,18 @@ async function connect(chosen) {
 	}
 }
 
-const run = chosen => connect(chosen).then(() => say('Disconnected.'), error => say(`Disconnected: ${error.message}`));
+/* One connection at a time: a new one starts when the last one is closed. */
+function run(chosen) {
+	session = session.then(() => connect(chosen)).then(() => say('Disconnected.'), error => {
+		if (!updating) say(`Disconnected: ${error.message}`);
+	});
+}
 
 /* ---- display ---- */
 function setConnected(yes) {
 	$('connect').textContent = yes ? 'Disconnect' : 'Connect';
 	$('apply').disabled = $('power').disabled = !yes;
+	$('install').disabled = !yes || !$('file').files.length;
 	if (!yes) for (const id of ['volts', 'amps', 'watts', 'mode', 'input', 'temp', 'limit', 'time', 'energy']) $(id).textContent = '–';
 }
 
@@ -286,6 +304,72 @@ $('power').onclick = async () => {
 	} catch (error) { say(error.message); }
 };
 
+/* ---- firmware update: the device checks size, CRC and start address before it installs ---- */
+function crc32(bytes) {
+	let crc = ~0;
+	for (const byte of bytes) {
+		crc ^= byte;
+		for (let k = 0; k < 8; k++) crc = crc >>> 1 ^ (0xEDB88320 & -(crc & 1));
+	}
+	return ~crc >>> 0;
+}
+
+async function step(command) {
+	const answer = await ask(command);
+	if (answer !== 'ok') throw new Error(`${answer}. The running firmware was not changed.`);
+}
+
+$('file').onchange = () => { $('install').disabled = !port || !$('file').files.length; };
+$('install').onclick = async () => {
+	const bar = $('progress');
+	try {
+		const file = new Uint8Array(await $('file').files[0].arrayBuffer());
+		const version = new TextDecoder('latin1').decode(file).match(/p200-open (\d+\.\d+\.\d+)/)?.[1];
+		if (!version || file.length > 44 * 1024) throw new Error('This is not a firmware file for the update. It is called p200-open.raw.');
+		if ($('power').getAttribute('aria-pressed') === 'true') throw new Error('Switch the output off first.');
+		if (!confirm(`Install version ${version}? Do not unplug the P200 until it is running again.`)) return;
+		updating = true;
+		$('install').disabled = $('power').disabled = $('apply').disabled = true;
+		say(`Installing version ${version}. Do not unplug the P200.`);
+		const data = new Uint8Array(Math.ceil(file.length / 4) * 4).fill(0xFF);
+		data.set(file);
+		const hex = bytes => Array.from(bytes, b => b.toString(16).padStart(2, '0')).join('');
+		Object.assign(bar, { hidden: false, value: 0, max: data.length });
+		await step(`ustart ${data.length.toString(16)}`);
+		for (let i = 0; i < data.length; i += 32) {
+			await step(`w ${i.toString(16)} ${hex(data.subarray(i, i + 32))}`);
+			bar.value = i + 32;
+		}
+		await step(`uinstall ${data.length.toString(16)} ${crc32(data).toString(16)}`);
+		const back = await restarted(20_000);
+		port = undefined;
+		run(back);
+	} catch (error) {
+		say(`Update: ${error.message}`);
+		$('install').disabled = $('power').disabled = $('apply').disabled = !port;
+	} finally {
+		updating = false;
+		bar.hidden = true;
+	}
+};
+
+/* Resolves when the P200 has disconnected and is back. */
+function restarted(timeout) {
+	return new Promise((resolve, reject) => {
+		const done = event => {
+			if (!isP200(event.target)) return;
+			clearTimeout(timer);
+			navigator.serial.removeEventListener('connect', done);
+			resolve(event.target);
+		};
+		const timer = setTimeout(() => {
+			navigator.serial.removeEventListener('connect', done);
+			reject(new Error('The P200 did not come back. Unplug it, plug it in again and connect.'));
+		}, timeout);
+		navigator.serial.addEventListener('connect', done);
+	});
+}
+
 $('save').onclick = () => {
 	const rows = history.map(p => [new Date(p.now).toISOString(), p.volts, p.amps, (p.volts * p.amps).toFixed(3), p.vin, p.temp.toFixed(1), p.mode].join());
 	const url = URL.createObjectURL(new Blob([['time,volts,amps,watts,input_volts,celsius,mode', ...rows].join('\n') + '\n'], { type: 'text/csv' }));
@@ -293,9 +377,14 @@ $('save').onclick = () => {
 	setTimeout(() => URL.revokeObjectURL(url), 1000);
 };
 
+function isP200(p) {
+	const info = p.getInfo();
+	return info.usbVendorId === FILTER.usbVendorId && info.usbProductId === FILTER.usbProductId;
+}
+
 if (navigator.serial) {
 	navigator.serial.getPorts().then(ports => {
-		const known = ports.find(p => p.getInfo().usbVendorId === FILTER.usbVendorId && p.getInfo().usbProductId === FILTER.usbProductId);
+		const known = ports.find(isP200);
 		if (known) run(known);
 	});
 } else {

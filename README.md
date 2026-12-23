@@ -22,7 +22,8 @@ It installs over USB. You do not have to open the device, and you can go back to
 - Quiet fan control without speed jumps
 - Adjustable ramp speed, minimum input voltage and brightness, all saved
 - Shows how long the output has been on and the energy it delivered
-- [Control panel in the browser](web/index.html) with graph and CSV export, and a [command line tool](tools/p200.py)
+- [Control panel in the browser](https://fexiven.github.io/toolkitrc-p200-firmware/) with graph, CSV export and firmware updates, and a
+  [command line tool](tools/p200.py)
 - Updates over USB in seconds, without buttons or replugging
 
 Not supported: the USB-C charging port (this firmware does not configure or monitor it), sounds, other languages.
@@ -65,7 +66,8 @@ macOS is not recommended: it writes extra files to USB drives, which can damage 
 
 ### Update
 
-Once the open firmware is running, build the new version and run:
+Once the open firmware is running, build the new version, open the [control panel](https://fexiven.github.io/toolkitrc-p200-firmware/), connect, choose
+`firmware/build/p200-open.raw` and click *Install*. Or use the command line:
 
 ```sh
 pip install pyserial
@@ -93,7 +95,8 @@ output switches itself off, the reason stays there in yellow.
 
 The output needs AC or a DC input. USB alone only powers the screen and the controls.
 
-**From the PC:** open [`web/index.html`](web/index.html) in Chromium, Chrome or Edge and click *Connect*, or use
+**From the PC:** open the [control panel](https://fexiven.github.io/toolkitrc-p200-firmware/) in Chromium, Chrome or Edge and
+click *Connect*. It talks to the P200 directly, no data leaves your computer. Or use
 `python3 tools/p200.py --help`. On Linux your user needs access to serial ports, usually through the group `dialout`.
 Closing the panel does **not** switch the output off, unplugging USB does if it was switched on from the PC.
 
