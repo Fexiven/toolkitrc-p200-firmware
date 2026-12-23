@@ -221,15 +221,13 @@ void usb_poll(void)
 	}
 }
 
+/* PA15 switches the pull-up on D+: high = visible to the PC. */
 void usb_start(void)
 {
-	/* The D+ pull-up is always on, so pull D+ low to make the host see a replug. */
 	USB_CNTR = 3;
-	RCC_APB1ENR &= ~(1u << 23);
-	BRR(GPIOA) = 1u << 12;
-	pin_mode(GPIOA, 12, 0x2);
-	delay_ms(50);
-	pin_mode(GPIOA, 12, 0x4);
+	BRR(GPIOA) = 1u << 15;
+	pin_mode(GPIOA, 15, 0x2);
+	delay_ms(50); /* the PC sees a replug */
 	RCC_APB1ENR |= 1u << 23;
 	RCC_APB1RSTR |= 1u << 23;
 	RCC_APB1RSTR &= ~(1u << 23);
@@ -237,6 +235,7 @@ void usb_start(void)
 	delay_ms(2); /* analog startup */
 	USB_CNTR = 0;
 	USB_ISTR = 0;
+	BSRR(GPIOA) = 1u << 15;
 }
 
 /* The received line, or 0. It stays valid until usb_command_done(). */
@@ -250,13 +249,12 @@ void usb_command_done(void)
 	ep_rx(1, VALID);
 }
 
-/* Disconnect: hold D+ low long enough for the PC to notice. */
+/* Disconnect, long enough for the PC to notice. */
 void usb_detach(void)
 {
 	wait_ms(50); /* let the last reply reach the PC */
 	USB_CNTR = 3;
-	BRR(GPIOA) = 1u << 12;
-	pin_mode(GPIOA, 12, 0x2);
+	BRR(GPIOA) = 1u << 15;
 	delay_ms(300);
 }
 

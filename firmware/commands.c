@@ -34,7 +34,6 @@ static void cmd_read(const char *p)
 	put_field(" drive_mv=", out_state == 2 ? out_drive : 0);
 	put_field(" max_w=", out_max_power() / 1000);
 	put_field(" s=", out_ms / 1000);
-	put_field(" mah=", out_mah());
 	put_field(" mwh=", out_mwh());
 	if (out_message) {
 		put_str(" why=");

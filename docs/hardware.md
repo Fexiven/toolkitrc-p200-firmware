@@ -37,13 +37,15 @@ Never write below 0x08009000. Only the first 12 KB are write protected.
 | PB9 | fan, TIM4 channel 4 |
 | PB8 | beeper (inferred), not used |
 | PB10, PB11 | I2C to the USB-C charging chip at address 0x3C, not used |
-| PA11, PA12 | USB, the D+ pull-up is always on |
+| PA11, PA12 | USB |
+| PA15 | pull-up of USB D+: high = visible to the PC |
 
 ## Power stage
 
 Four-switch buck-boost converter at 200 kHz, TIM1 with a period of 360 counts.
 
-- **Off:** both upper switches open, both lower switches closed. This separates output and input.
+- **Off:** both upper switches open, both lower switches closed. This separates output and input. Hold this state all the
+  time: if the switches are not driven, the output slowly rises to about 1 V.
 - **Output below input:** the input side switches, the upper output switch stays closed.
 - **Output above input:** the output side switches, the upper input switch stays closed.
 - **Nearly equal:** the off-time stays at 25 counts and the period gets longer.

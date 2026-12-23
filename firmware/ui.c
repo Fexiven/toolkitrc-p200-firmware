@@ -157,8 +157,6 @@ static void draw_menu(void)
 	uint32_t s = out_ms / 1000;
 	char t[6] = { '0' + s / 36000 % 10, '0' + s / 3600 % 10, ':', '0' + s / 600 % 6, '0' + s / 60 % 10, 0 };
 	menu_line(line++, "TIME ON", t, "H", GREY);
-	format(b, 5, out_mah(), 3, out_mah() < 99995 ? 2 : 1);
-	menu_line(line++, "CHARGE", b, "AH", GREY);
 	format(b, 5, out_mwh(), 3, out_mwh() < 99995 ? 2 : 1);
 	menu_line(line, "ENERGY", b, "WH", GREY);
 	backlight(setting[BRIGHTNESS]);

@@ -29,7 +29,7 @@ enum { EMPTY = 500, BACKFEED_MA = -300 }; /* ends the ramp down when switching o
 uint8_t out_state;
 uint8_t out_limit;
 uint32_t out_ms;
-static int64_t charge, energy; /* mA ms, uW ms */
+static int64_t energy;     /* uW ms */
 int32_t out_drive;
 const char *out_message;
 static int32_t out_ref;    /* where the voltage should be now, moves to the target */
@@ -95,18 +95,19 @@ static void pwm_set(int32_t vout, int32_t vin)
 	__asm__ volatile("cpsie i");
 }
 
-static void stage_release(void)
+/* Off state: both lower switches closed, both upper switches open. It is held all the time,
+ * because the output floats up to about 1 V when the switches are not driven. */
+static void stage_off(void)
 {
-	BRR(GPIOB) = 1u << 12; /* disable first, then let go of the switches */
-	pin_mode(GPIOB, 12, 0x4);
-	pin_mode(GPIOB, 13, 0x4);
-	pin_mode(GPIOB, 14, 0x4);
-	pin_mode(GPIOA, 8, 0x4);
-	pin_mode(GPIOA, 9, 0x4);
-	BRR(GPIOB) = 3u << 13;
+	__asm__ volatile("cpsid i");
+	TIM1_CCR1 = 0;
+	TIM1_CCR2 = 0;
 }
-static void pwm_init(void)
+
+static void stage_init(void)
 {
+	BRR(GPIOB) = 1u << 12; /* disabled until the pins have their levels */
+	pin_mode(GPIOB, 12, 0x2);
 	RCC_APB2ENR |= 1u << 11;
 	RCC_APB2RSTR |= 1u << 11;
 	RCC_APB2RSTR &= ~(1u << 11);
@@ -123,6 +124,11 @@ static void pwm_init(void)
 	TIM1_DIER = 1;
 	R32(0xE000E280) = 1u << 25;
 	R32(0xE000E100) = 1u << 25;
+	pin_mode(GPIOA, 8, 0xB);
+	pin_mode(GPIOA, 9, 0xB);
+	pin_mode(GPIOB, 13, 0xB);
+	pin_mode(GPIOB, 14, 0xB);
+	BSRR(GPIOB) = 1u << 12;
 }
 
 /* ---- control ---- */
@@ -130,16 +136,7 @@ void out_stop(const char *why)
 {
 	if (!out_state)
 		return;
-	__asm__ volatile("cpsid i");
-	TIM1_CCR1 = 0; /* both lower switches on, both upper off */
-	TIM1_CCR2 = 0;
-	for (volatile int i = 0; i < 100; i++) /* let the timer load it */
-		;
-	stage_release();
-	TIM1_BDTR = 0;
-	TIM1_CR1 = 0;
-	TIM1_DIER = 0;
-	RCC_APB2ENR &= ~(1u << 11);
+	stage_off();
 	out_state = 0;
 	ending = 0;
 	out_message = why;
@@ -170,6 +167,7 @@ void out_init(void)
 	else
 		BRR(GPIOB) = 1u << 15;
 	pin_mode(GPIOB, 15, 0x2);
+	stage_init();
 }
 
 int32_t out_max_power(void) { return on_ac_module() ? AC_POWER : DC_POWER; }
@@ -193,16 +191,8 @@ void out_start(int by_pc)
 	fast_max[V_IN] = adc_limit(V_IN, VIN_MAX + 500);
 	fast_max[V_OUT] = adc_limit(V_OUT, vout + 1000);
 	fast_trip = 0;
-	pwm_init();
-	BRR(GPIOB) = 1u << 12;
-	pin_mode(GPIOB, 12, 0x2);
-	pin_mode(GPIOA, 8, 0xB);
-	pin_mode(GPIOA, 9, 0xB);
-	pin_mode(GPIOB, 13, 0xB);
-	pin_mode(GPIOB, 14, 0xB);
-	BSRR(GPIOB) = 1u << 12;
 	out_by_pc = by_pc;
-	out_ms = charge = energy = 0;
+	out_ms = energy = 0;
 	out_since = uptime_ms;
 	out_state = 1;
 }
@@ -283,7 +273,6 @@ static int32_t regulate(int32_t iout, int32_t vin, int32_t vout)
 	return ramp + (err > 2 || err < -2 ? err / 8 + (err > 0 ? 1 : -1) : 0);
 }
 
-int32_t out_mah(void) { return charge / 3600000; }
 int32_t out_mwh(void) { return energy / 3600000000; }
 
 /* Called from service(); works once per millisecond. */
@@ -315,7 +304,6 @@ void out_poll(void)
 		return;
 	}
 	out_ms += elapsed;
-	charge += (int64_t)iout * elapsed;
 	energy += (int64_t)iout * vout * elapsed;
 	if (ending) {
 		/* a source on the output, such as a battery, pushes current back */

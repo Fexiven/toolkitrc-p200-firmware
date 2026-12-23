@@ -43,7 +43,7 @@ class Chip:
         self.pa_out = self.pb_out = 0
         self.adc = None
         self.stage_log, self.duties, self.pwm_update = [], [], False
-        self.stage_ok = False  # tests must allow power stage access
+        self.stage_ok = False  # tests must allow switching
         self.lcd_op, self.lcd_args = 0, bytearray()
         self.win = [0, 239, 0, 239]
         self.pos = 0
@@ -105,9 +105,9 @@ class Chip:
         if a == 0x40003000 and v == 0xAAAA:
             self.feeds += 1
         if a in (0x40010C10, 0x40010C14):
-            need(v & 0xFFFF in (4, 8, 0xF0, 1 << 15) or self.stage_ok and v in (1 << 12, 3 << 13), f"GPIOB write touches another pin: {v:#x}")
+            need(v & 0xFFFF in (4, 8, 0xF0, 1 << 12, 1 << 15), f"GPIOB write touches another pin: {v:#x}")
         if a in (0x40010810, 0x40010814):
-            need(v & 0xFFFF in (1 << 4, 1 << 6, 1 << 10, 1 << 12, 1 << 14) or self.stage_ok and a == 0x40010814 and v == 3 << 8, f"GPIOA write touches another pin: {v:#x}")
+            need(v & 0xFFFF in (1 << 4, 1 << 6, 1 << 10, 1 << 14, 1 << 15), f"GPIOA write touches another pin: {v:#x}")
         if a == 0x40021000:
             v &= ~0x02020002  # ready flags are read-only
         if a == 0x40022004:
@@ -129,7 +129,7 @@ class Chip:
         if a == 0x40010814:
             self.pa_out &= ~v
         if 0x40012C00 <= a < 0x40013000:
-            need(self.stage_ok or a == 0x40012C44 and v == 0, "TIM1 written outside a test")
+            need(self.stage_ok or not v or a not in (0x40012C34, 0x40012C38), "switching outside a test")
             self.regs[a] = v
             if a == 0x40012C34:
                 self.duties.append(v)
@@ -142,9 +142,6 @@ class Chip:
         if a == 0x40010C14:
             self.pb_out &= ~v
         if a in (0x40010804, 0x40010C04):
-            need(self.stage_ok or v == self.regs.get(a, 0) or a == 0x40010804 and v & 0xFF == self.regs.get(a, 0) & 0xFF  # not PA8, PA9
-                 or a == 0x40010C04 and v & 0x0FFF0000 == self.regs.get(a, 0) & 0x0FFF0000,  # not PB12-PB14
-                 "power stage pin configured outside the test")
             self.regs[a] = v
         if a in (0x40010804, 0x40010C04, 0x40010810, 0x40010814, 0x40010C10, 0x40010C14):
             self.stage_check()
@@ -176,6 +173,10 @@ class Chip:
             return odr >> n & 1 if mode & 3 else None
         return (pin(ca, self.pa_out, 8), pin(cb, self.pb_out, 13), pin(ca, self.pa_out, 9),
                 pin(cb, self.pb_out, 14), pin(cb, self.pb_out, 12))
+
+    def is_off(self):
+        """The firmware has switched off: power stage in the off state and its interrupt masked."""
+        return self.stage() == OFF and self.mu.reg_read(arm.UC_ARM_REG_PRIMASK) & 1 == 1
 
     def stage_check(self):
         s = self.stage()
@@ -460,7 +461,7 @@ def test_settings_and_fan(image):
     turn(c, 3)
     c.run(3000000)
     c.save_png(sys.argv[1].rsplit("/", 1)[0] + "/screen-menu.png")
-    lines = [c.text_at(6, 34 + 25 * i, 19, 2) for i in range(8)]
+    lines = [c.text_at(6, 34 + 25 * i, 19, 2) for i in range(7)]
     print("\n".join("    |" + x + "|" for x in lines))
     need(lines[0] == "RAMP UP       28V/S" and lines[2] == "MIN INPUT   10.0V  " and lines[4] == "SOFT OFF      ON   ",
          "menu text")
@@ -506,7 +507,7 @@ def test_settings_and_fan(image):
 
 def test_update(c, raw):
     raw = raw + b"\xff" * (-len(raw) % 4)
-    new = raw.replace(b"p200-open 0.1.0", b"p200-open 9.9.9")
+    new = raw.replace(b"p200-open 0.1.1", b"p200-open 9.9.9")
     need(new != raw, "version string found")
     keep = bytes(c.mu.mem_read(0x08000000, 0x9000))
     for bad in ("ustart b004", "ustart 0", "ustart 101", "w b000 0000", "w 0 000", "w 1 0000", "w fffffffe 0000"):
@@ -533,6 +534,7 @@ def raw_mv(col, mv):
     return mv * (CAL[col] - (100 if col == 2 else 0)) / 16384 / 8  # the test settings trim V_in by -100
 
 
+OFF = (0, 1, 0, 1, 1)  # power stage: upper switches open, lower switches closed, enabled
 IDLE_ADC = {0: raw_ma(0, 0), 1: raw_ma(1, 0), 2: raw_mv(2, 23500), 3: raw_mv(3, 970), 8: 1450, 9: 130}
 
 
@@ -572,7 +574,6 @@ def values(c):
 
 
 def test_output(c):
-    floating = (None,) * 5
     c.tick_every = 16  # about one simulated millisecond per plant update
     c.duties.clear()
     plant = c.adc = Plant(4300)
@@ -588,7 +589,7 @@ def test_output(c):
         for _ in range(6000):
             c.run(20000)
             v = values(c)
-            need(v["out"] == "1" or c.stage() != floating, f"{what}: stopped: {v}")
+            need(v["out"] == "1" or not c.is_off(), f"{what}: stopped: {v}")
             if cond(v):
                 return v
         sys.exit(f"FAIL: {what}: {v}")
@@ -602,7 +603,7 @@ def test_output(c):
 
     def off():
         ask(c, "off")
-        c.until(lambda: c.stage() == floating, "off", 40000)
+        c.until(lambda: c.is_off(), "off", 40000)
 
     def start(mv=2000, ma=300):
         off()
@@ -613,7 +614,7 @@ def test_output(c):
         settle(mv, f"start at {mv}")
 
     def stopped(why):
-        c.until(lambda: c.stage() == floating, f"{why} stops the output")
+        c.until(lambda: c.is_off(), f"{why} stops the output")
         v = values(c)
         need(v["out"] == "0" and v.get("why") == why, f"{why}: {v}")
 
@@ -649,7 +650,7 @@ def test_output(c):
         for n in range(1500):
             plant.vin = 23500 + min(rise, n * 10)
             c.run(3000)
-        need(c.stage() != floating, f"stopped: {values(c)}")
+        need(not c.is_off(), f"stopped: {values(c)}")
         return 24000 - plant.v
     fast, slow = drop(0), drop(1500)
     print(f"ramp down from 24 V: {fast:.0f} mV, with a rising input {slow:.0f} mV in the same time")
@@ -732,14 +733,14 @@ def test_output(c):
     # switching off brings the voltage down, but never drains a battery
     start(24000)
     ask(c, "off")
-    c.until(lambda: c.stage() == floating, "off after the ramp", 40000)
+    c.until(lambda: c.is_off(), "off after the ramp", 40000)
     need(plant.v < 700 and "why" not in values(c), f"left on the terminals: {plant.v:.0f} mV")
     start(12600, 2000)
     plant.load = lambda mv: (mv - 12000) / 0.05
     c.run(6000000)
     plant.low_i = 0
     ask(c, "off")
-    c.until(lambda: c.stage() == floating, "off with a battery", 40000)
+    c.until(lambda: c.is_off(), "off with a battery", 40000)
     v = values(c)
     need(plant.low_i > -1500 and "why" not in v, f"battery current {plant.low_i:.0f} mA, {v}")
     print(f"switch-off with a battery: at most {-plant.low_i:.0f} mA back, for a moment")
@@ -757,20 +758,20 @@ def test_output(c):
         c.run(1500000)
     start()
     press()
-    c.until(lambda: c.stage() == floating, "button off", 40000)
+    c.until(lambda: c.is_off(), "button off", 40000)
     need("why" not in values(c), "no message after a normal switch-off")
     press()
     settle(2000, "button on")
     c.power_button()
-    need(c.stage() == floating and not c.pa_out & 1 << 10, "the power button stops the output")
+    need(c.is_off() and not c.pa_out & 1 << 10, "the power button stops the output")
     c.power_button()
     c.run(3000000)
     start()
     c.bus_reset()
-    c.until(lambda: c.stage() == floating, "USB loss stops an output started from the PC")
+    c.until(lambda: c.is_off(), "USB loss stops an output started from the PC")
     configure(c)
     start()
-    need(ask(c, "ustart 100") == "ok" and c.stage() == floating, "flash work switches the output off")
+    need(ask(c, "ustart 100") == "ok" and c.is_off(), "flash work switches the output off")
     c.adc, c.stage_ok, c.tick_every = None, False, 3
     print("output test ok")
 
@@ -801,6 +802,7 @@ def main():
     c.control_out((0x21, 0x20, 0, 0), bytes([0, 0x96, 0, 0, 0, 0, 8]))
     need(c.control_in((0xA1, 0x21, 0, 0), 7)[1] == 0x96, "line coding round trip")
     c.control_out((0x21, 0x22, 3, 0))
+    need(c.stage() == OFF and c.pa_out & 1 << 15, "power stage held in off, USB pull-up on")
     print("enumeration ok")
 
     c.out(1, b"info\n")

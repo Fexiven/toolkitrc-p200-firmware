@@ -11,8 +11,7 @@ extern int32_t out_drive;       /* ideal output voltage of the switch pattern, m
 extern const char *out_message; /* why it is off, 0 = switched off normally */
 
 void out_init(void);
-int32_t out_mah(void);       /* delivered since it was switched on */
-int32_t out_mwh(void);
+int32_t out_mwh(void);       /* delivered since it was switched on */
 int32_t out_max_power(void); /* mW, depends on the supply */
 void out_start(int by_pc);
 void out_off(void);              /* ramps down, then stops */
