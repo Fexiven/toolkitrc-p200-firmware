@@ -282,6 +282,8 @@ class Chip:
                 need(360 <= n <= 9000 and c1 <= n and c2 <= n, f"pattern {n} {c1} {c2}")
                 need(all(c == n or c <= n - 24 for c in (c1, c2)), f"off-time too short: {n} {c1} {c2}")
                 need(max(c1, c2) >= n - 25, f"both sides are modulated: {n} {c1} {c2}")
+            if c1 < 18:  # the drivers swallow very short pulses
+                c1 = 0
             if c1 == n or c2 == n:  # leave out the refresh periods
                 on = [on[0] + c1, on[1] + c2, on[2] + n]
         if on[1]:
@@ -466,7 +468,7 @@ def test_settings_and_fan(image):
     need(lines[0] == "RAMP UP       28V/S" and lines[2] == "MIN INPUT   10.0V  " and lines[4] == "SOFT OFF      ON   ",
          "menu text")
     config = dict(x.split("=") for x in ask(c, "config").split())
-    need(config["ramp_up"] == "28:1:50:0" and config["voltage"] == "5000:1000:30000:0", f"config: {config}")
+    need(config["ramp_up"] == "28:1:50:0" and config["voltage"] == "5000:100:30000:0", f"config: {config}")
     turn(c, 2, knob="A")
     turn(c, -5)
     need("min_input=95:" in ask(c, "config"), "knob A selects the row")
@@ -507,7 +509,7 @@ def test_settings_and_fan(image):
 
 def test_update(c, raw):
     raw = raw + b"\xff" * (-len(raw) % 4)
-    new = raw.replace(b"p200-open 0.1.1", b"p200-open 9.9.9")
+    new = raw.replace(b"p200-open 0.2.0", b"p200-open 9.9.9")
     need(new != raw, "version string found")
     keep = bytes(c.mu.mem_read(0x08000000, 0x9000))
     for bad in ("ustart b004", "ustart 0", "ustart 101", "w b000 0000", "w 0 000", "w 1 0000", "w fffffffe 0000"):
@@ -582,7 +584,7 @@ def test_output(c):
     plant.vin = 23500
     c.run(100000)
     c.stage_ok = True
-    for bad in ("set 30001 100", "set 999 100", "set 2000 10001", "set 2000 9"):
+    for bad in ("set 30001 100", "set 99 100", "set 2000 10001", "set 2000 9"):
         need(ask(c, bad).startswith("error"), bad)
 
     def wait(cond, what):
@@ -619,7 +621,7 @@ def test_output(c):
         need(v["out"] == "0" and v.get("why") == why, f"{why}: {v}")
 
     # the whole voltage range, from the AC module and from batteries
-    for vin, targets in ((23500, (5000, 12000, 20000, 22500, 24500, 30000, 1000)), (10500, (1000, 10000, 12000, 30000)),
+    for vin, targets in ((23500, (5000, 12000, 20000, 22500, 24500, 30000, 1000, 300, 100)), (10500, (1000, 10000, 12000, 30000)),
                          (29400, (5000, 28000, 30000))):
         plant.vin = vin
         c.run(100000)
@@ -669,7 +671,7 @@ def test_output(c):
 
     # current limit with resistors, a battery-like load, a lamp and a short circuit
     def holds(ma, what, mode="cc", tolerance=0.04):
-        c.run(15000000)
+        c.run(30000000)
         seen = [values(c) for _ in range(10)]
         amps = [int(v["iout_ma"]) for v in seen]
         need(all(v["mode"] == mode for v in seen) and ma - 8 - ma * tolerance <= min(amps)
@@ -729,6 +731,32 @@ def test_output(c):
     c.refresh_adc()
     c.timer_irq(8)
     need(c.regs[0x40012C34] == c.regs[0x40012C38] == 0, "the interrupt cuts off within 8 periods")
+
+    # low voltages are steady, also with the smallest limit
+    for mv in (100, 300, 500, 1000):
+        start(mv, 10)
+        plant.load = ohms(1e6)
+        low = []
+        for _ in range(300):
+            c.run(6000)
+            low.append(plant.v)
+        need(max(low) - min(low) < 25 and values(c)["mode"] == "cv", f"{mv} mV wobbles: {min(low):.0f}-{max(low):.0f}")
+    print("steady down to 0.1 V")
+
+    # the sensors are noisy, the display is not
+    start(12000)
+    plant.load, clean, count = ohms(120), c.adc, [0]
+
+    def noisy(c, ch):
+        count[0] += 1
+        return clean(c, ch) + (((count[0] * 7919) % 13 - 6) / 8 if ch in (1, 3) else 0)
+    c.adc = noisy
+    c.run(6000000)
+    seen = [values(c) for _ in range(40)]
+    for name, spread in (("vout_mv", 5), ("iout_ma", 2)):
+        v = [int(x[name]) for x in seen]
+        need(max(v) - min(v) <= spread, f"{name} flickers: {min(v)}-{max(v)}")
+    c.adc = clean
 
     # switching off brings the voltage down, but never drains a battery
     start(24000)
@@ -813,11 +841,10 @@ def main():
     c.run(5000)
     c.out(1, b"ad\r\n")
     line = c.text(rb"\n$")
-    need("raw=8000,8800,9600,10400,14400,15200 cal=1" in line, line)
     def current(total, col):
         return int((total - CAL[4 + col]) * 5000 / (CAL[col] - CAL[4 + col]))
     want = (f"vin_mv={9600 * 16384 // (CAL[2] - 100)} vout_mv={10400 * 16384 // CAL[3]} "
-            f"iin_ma={current(8000, 0)} iout_ma={current(8800, 1)}")
+            f"iin_ma={current(8000, 0)} iout_ma={current(8800, 1)} temp=")
     need(want in line, f"{line} expected {want}")
     print(line.strip())
     c.frozen = True  # no time passes between clicks: a fast turn
@@ -830,7 +857,7 @@ def main():
     need("set_mv=5410 set_ma=1000" in line, f"5 clicks up, 4 of them fast: {line}")
     release(c)
     for _ in range(3):  # coarse mode is on after the BTN1 press
-        c.run(300000)
+        c.run(900000)
         turn(c, 1)
     need("set_mv=5710 set_ma=1000" in ask(c, "read"), "3 slow coarse clicks raise it by 0.30 V")
     press_left(c)
@@ -842,11 +869,11 @@ def main():
     need("set_mv=5720 set_ma=1000" in ask(c, "read"), "refused values change nothing")
     need(ask(c, "set 2340 250") == "ok", "set")
     need("set_mv=2340 set_ma=250" in ask(c, "read"), "set is stored")
-    need(ask(c, "set 1200 50") == "ok", "set near the minimum")
+    need(ask(c, "set 300 50") == "ok", "set near the minimum")
     c.frozen = True
     turn(c, -6)
     c.frozen = False
-    need("set_mv=1000 set_ma=50" in ask(c, "read"), "the knob stops at the minimum")
+    need("set_mv=100 set_ma=50" in ask(c, "read"), "the knob stops at the minimum")
     need(ask(c, "set 2340 250") == "ok", "set")
     for state in (0xE0, 0xC0, 0xD0, 0xF0):  # A knob (PB4/PB5), one click down
         c.pb = state

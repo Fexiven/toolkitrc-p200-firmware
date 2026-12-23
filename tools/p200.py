@@ -12,9 +12,7 @@ bootloader  restarts into the bootloader's USB disk mode, for flashing the offic
 """
 import argparse
 import contextlib
-import math
 import pathlib
-import re
 import sys
 import time
 import zlib
@@ -40,21 +38,6 @@ def ask(port, cmd):
     if not line:
         sys.exit("no answer")
     return line
-
-
-def temperature(raw_sum):
-    """NTC formula from docs/hardware.md, in degrees C."""
-    mv = raw_sum / 8 * 3000 / 4096
-    if not 0 < mv < 3000:
-        return None
-    return (845.77 - 249.4 * math.log(mv * 36000 / (5000 - mv) / 1000)) / 10
-
-
-def reading(port):
-    line = ask(port, "read")
-    m = re.match(r"raw=([\d,]+)", line)
-    temp = temperature(int(m[1].split(",")[4])) if m else None
-    return line + (f" temp_c={temp:.1f}" if temp is not None else "")
 
 
 def dump(port, path):
@@ -149,10 +132,10 @@ def main():
         elif a.command == "bootloader":
             print(ask(port, "bootloader"))
         else:
-            print(reading(port))
+            print(ask(port, "read"))
             while a.command == "watch":
                 time.sleep(0.5)
-                print(reading(port), flush=True)
+                print(ask(port, "read"), flush=True)
 
 
 if __name__ == "__main__":

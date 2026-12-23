@@ -11,19 +11,11 @@
 static void cmd_read(const char *p)
 {
 	(void)p;
-	measure();
-	put_str("raw=");
-	for (int i = 0; i < 6; i++) {
-		if (i) put_char(',');
-		put_dec(m.raw[i]);
-	}
-	put_field(" cal=", m.cal);
-	if (m.cal) {
-		put_field(" vin_mv=", m.vin);
-		put_field(" vout_mv=", m.vout);
-		put_field(" iin_ma=", m.iin);
-		put_field(" iout_ma=", m.iout);
-	}
+	put_field("vin_mv=", m.vin);
+	put_field(" vout_mv=", m.vout);
+	put_field(" iin_ma=", m.iin);
+	put_field(" iout_ma=", m.iout);
+	put_field(" temp=", m.temp); /* 0.1 C */
 	put_field(" knob1=", knob_steps[0]);
 	put_field(" knob2=", knob_steps[1]);
 	put_field(" btn=", buttons);
@@ -103,7 +95,7 @@ static void cmd_set(const char *p)
 {
 	int32_t mv = number(&p), ma = number(&p);
 	if (*p || !allowed(VOLTAGE, mv) || !allowed(CURRENT, ma)) {
-		reply("error: set MILLIVOLTS MILLIAMPS, 1000-30000 and 10-10000");
+		reply("error: set MILLIVOLTS MILLIAMPS, see config for the ranges");
 		return;
 	}
 	setting[VOLTAGE] = mv;

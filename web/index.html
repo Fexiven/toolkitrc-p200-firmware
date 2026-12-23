@@ -90,13 +90,13 @@ a { color: var(--volt); }
 	<section class="channel" id="current" aria-labelledby="current-title">
 		<h2 id="current-title">Current</h2>
 		<p class="big" id="amps">–</p>
-		<label class="field">Limit <input class="exact" type="number" min="0.005" max="10" step="0.005" inputmode="decimal" disabled> A</label>
+		<label class="field">Limit <input class="exact" type="number" min="0.01" max="10" step="0.01" inputmode="decimal" disabled> A</label>
 		<input class="slider" type="range" min="0" max="1000" step="1" aria-label="Current limit" disabled>
 		<div class="steps">
 			<button type="button" data-step="-1" aria-label="Current −1 A">−1</button>
 			<button type="button" data-step="-0.1" aria-label="Current −0.1 A">−0.1</button>
-			<button type="button" data-step="-0.005" aria-label="Current −0.005 A">−0.005</button>
-			<button type="button" data-step="0.005" aria-label="Current +0.005 A">+0.005</button>
+			<button type="button" data-step="-0.01" aria-label="Current −0.01 A">−0.01</button>
+			<button type="button" data-step="0.01" aria-label="Current +0.01 A">+0.01</button>
 			<button type="button" data-step="0.1" aria-label="Current +0.1 A">+0.1</button>
 			<button type="button" data-step="1" aria-label="Current +1 A">+1</button>
 		</div>
@@ -219,22 +219,17 @@ function setConnected(yes) {
 	if (!yes) for (const id of ['volts', 'amps', 'watts', 'mode', 'input', 'temp', 'limit', 'time', 'energy']) $(id).textContent = '–';
 }
 
-/* NTC formula from docs/hardware.md */
-function celsius(sum) {
-	const mv = sum / 8 * 3000 / 4096;
-	return (845.77 - 249.4 * Math.log(mv * 36 / (5000 - mv))) / 10;
-}
-
 function show(text) {
 	const r = Object.fromEntries(text.split(' ').map(pair => pair.split('=')));
 	if (!r.vout_mv) throw new Error(`Unexpected answer: ${text}`);
-	const volts = r.vout_mv / 1000, amps = r.iout_ma / 1000, on = r.mode !== 'off';
+	const volts = r.vout_mv / 1000, amps = r.iout_ma < 0 && r.iout_ma > -20 ? 0 : r.iout_ma / 1000, /* noise around zero */
+		 on = r.mode !== 'off';
 	$('volts').textContent = `${volts.toFixed(2)} V`;
-	$('amps').textContent = `${amps.toFixed(3)} A`;
+	$('amps').textContent = `${amps.toFixed(2)} A`;
 	$('watts').textContent = `${(volts * amps).toFixed(2)} W`;
 	$('mode').textContent = r.why ? r.why.replaceAll('_', ' ').toLowerCase() : MODES[r.mode];
 	$('input').textContent = `${(r.vin_mv / 1000).toFixed(1)} V`;
-	const temp = celsius(r.raw.split(',')[4]);
+	const temp = r.temp / 10;
 	$('temp').textContent = `${temp.toFixed(1)} °C`;
 	$('limit').textContent = `${r.max_w} W`;
 	$('time').textContent = [r.s / 3600, r.s / 60 % 60, r.s % 60].map(n => String(Math.floor(n)).padStart(2, '0')).join(':');
@@ -332,8 +327,8 @@ let device = { mv: 5000, ma: 1000, on: false }, wanted, sendTimer, typing;
 const CHANNELS = [
 	{ id: 'voltage', key: 'mv', unit: 10, decimals: 2, min: 100, max: 30000, toSlider: v => v / 30, fromSlider: p => Math.round(p * 30 / 100) * 100 },
 	/* logarithmic, to set 0.05 A as easily as 5 A */
-	{ id: 'current', key: 'ma', unit: 5, decimals: 3, min: 5, max: 10000, toSlider: v => Math.log10(v / 5) * 1000 / Math.log10(2000), fromSlider: p => {
-		const v = 5 * 2000 ** (p / 1000), round = v < 100 ? 5 : v < 1000 ? 50 : 100;
+	{ id: 'current', key: 'ma', unit: 10, decimals: 2, min: 10, max: 10000, toSlider: v => Math.log10(v / 10) * 1000 / 3, fromSlider: p => {
+		const v = 10 * 1000 ** (p / 1000), round = v < 100 ? 10 : v < 1000 ? 50 : 100;
 		return Math.round(v / round) * round;
 	} },
 ];
@@ -358,7 +353,7 @@ async function sendTarget() {
 	clearTimeout(sendTimer);
 	const target = wanted;
 	if (!target) return true;
-	const volts = (target.mv / 1000).toFixed(2), amps = (target.ma / 1000).toFixed(3);
+	const volts = (target.mv / 1000).toFixed(2), amps = (target.ma / 1000).toFixed(2);
 	const jump = device.on && target.mv > device.mv + 2000;
 	if (jump && !confirm(`The output is on. Raise it from ${(device.mv / 1000).toFixed(2)} V to ${volts} V?`)) {
 		wanted = undefined;

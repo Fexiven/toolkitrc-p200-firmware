@@ -116,16 +116,24 @@ int32_t adc_limit(int col, int32_t value)
 	return (R16(CALIB + 8 + 2 * col) + value * gain(col) / 5000) / 8;
 }
 
+/* Average over about a quarter of a second that follows real changes at once. The state has
+ * 8 fractional bits. */
+static int32_t steady(int32_t *state, int32_t now, int32_t change)
+{
+	int32_t diff = now * 256 - *state;
+	if (diff > change * 256 || diff < -change * 256)
+		*state = now * 256;
+	else
+		*state += diff / 256;
+	return (*state + 128) >> 8;
+}
+
 void measure(void)
 {
-	for (int i = 0; i < 6; i++)
-		m.raw[i] = adc_sum8(i);
-	m.temp = ntc_temp(m.raw[TEMP]);
-	m.cal = calibrated();
-	if (!m.cal)
-		return;
-	m.iin = scaled(I_IN, m.raw[I_IN]);
-	m.iout = scaled(I_OUT, m.raw[I_OUT]);
-	m.vin = scaled(V_IN, m.raw[V_IN]);
-	m.vout = scaled(V_OUT, m.raw[V_OUT]);
+	static int32_t vin, vout, iin, iout;
+	m.vin = steady(&vin, scaled(V_IN, adc_sum8(V_IN)), 100);
+	m.vout = steady(&vout, scaled(V_OUT, adc_sum8(V_OUT)), 50);
+	m.iin = steady(&iin, scaled(I_IN, adc_sum8(I_IN)), 200);
+	m.iout = steady(&iout, scaled(I_OUT, adc_sum8(I_OUT)), 20);
+	m.temp = ntc_temp(adc_sum8(TEMP));
 }

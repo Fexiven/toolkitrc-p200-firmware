@@ -2,10 +2,8 @@
 #include <stdint.h>
 
 struct measurement {
-	int32_t raw[6];
-	int cal;
-	int32_t vin, vout, iin, iout; /* mV, mA; only valid with cal */
-	int32_t temp; /* 0.1 C */
+	int32_t vin, vout, iin, iout; /* mV, mA; 0 without calibration data */
+	int32_t temp;                 /* 0.1 C */
 };
 extern struct measurement m;
 extern int32_t iout_zero; /* drift of the output current reading, mA */
@@ -16,7 +14,7 @@ extern volatile uint16_t adc_buf[8][6];               /* last eight rounds */
 void adc_init(void);
 void adc_stop(void);          /* stop writing to memory */
 int adc_running(void);        /* call every millisecond; 0 if no new readings arrive */
-void measure(void);           /* read everything into m */
+void measure(void);           /* update m, every millisecond; for display, not for regulation */
 int calibrated(void);         /* factory calibration present */
 int32_t adc_sum8(int col);    /* sum of 8 samples, about 1 ms */
 int32_t scaled(int col, int32_t sum);

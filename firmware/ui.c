@@ -94,34 +94,25 @@ static void draw_settings(void)
 	ui_value(3, 180, 196, coarse ? "X10" : "X1 ", 2, YELLOW);
 }
 
-/* Mean of 8 measurements, one every 50 ms. */
 static void draw_readings(void)
 {
 	static uint32_t last;
-	static int32_t vout, iout;
-	static int n;
 	char b[8];
 
-	if (uptime_ms - last < 50)
+	if (uptime_ms - last < 200)
 		return;
 	last = uptime_ms;
-	measure();
-	vout += m.vout;
-	iout += m.iout;
-	if (++n < 8)
-		return;
-	format(b, 5, vout / n, 3, 2);
+	format(b, 5, m.vout, 3, 2);
 	ui_value(4, 40, 34, b, 5, WHITE);
-	format(b, 5, iout / n, 3, 2);
+	format(b, 5, m.iout, 3, 2);
 	ui_value(5, 40, 78, b, 5, WHITE);
-	int32_t mw = (vout / n) * (iout / n) / 1000;
+	int32_t mw = m.vout * m.iout / 1000;
 	format(b, 5, mw, 3, mw < 99995 ? 2 : 1);
 	ui_value(8, 70, 124, b, 4, WHITE);
 	format(b, 5, m.vin, 3, 1);
 	ui_value(6, 36, 222, b, 2, GREY);
 	format(b, 5, m.temp, 1, 1);
 	ui_value(7, 156, 222, b, 2, GREY);
-	vout = iout = n = 0;
 }
 
 /* One line of the menu: text on the left, value on the right. */

@@ -16,7 +16,7 @@ It installs over USB. You do not have to open the device, and you can go back to
 
 ## Features
 
-- 1–30 V, 0.01–10 A, above and below the input voltage
+- 0.1–30 V and 0.01–10 A in steps of 0.01, above and below the input voltage
 - Constant voltage, current limit and power limit (100 W with the AC module, 210 W with DC input)
 - Brings the voltage down when switching off, so nothing is left on the terminals
 - Quiet fan control without speed jumps

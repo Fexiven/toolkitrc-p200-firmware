@@ -22,6 +22,7 @@ void service(void)
 	if (SYST_CSR & (1u << 16)) {
 		uptime_ms++;
 		tick = 1;
+		measure();
 	}
 	inputs_poll(tick);
 	out_poll();

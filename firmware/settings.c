@@ -6,7 +6,7 @@
 #include "settings.h"
 
 const struct setting setting_info[SETTINGS] = {
-	[VOLTAGE]    = { "voltage", "VOLTAGE", "MV", 1000, 30000, 10, 5000, 0 },
+	[VOLTAGE]    = { "voltage", "VOLTAGE", "MV", 100, 30000, 10, 5000, 0 },
 	[CURRENT]    = { "current", "CURRENT", "MA", 10, 10000, 10, 1000, 0 },
 	[RAMP_UP]    = { "ramp_up", "RAMP UP", "V/S", 1, 50, 1, 25, 0 },
 	[RAMP_DOWN]  = { "ramp_down", "RAMP DOWN", "V/S", 1, 50, 1, 25, 0 },

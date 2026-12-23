@@ -30,7 +30,7 @@ void fan_poll(void)
 	next = uptime_ms + 100;
 
 	/* 100 W count like 20 C more, so the fan is already running when the heat arrives */
-	int32_t t = ntc_temp(adc_sum8(TEMP)) + m.vout * m.iout / 500000;
+	int32_t t = m.temp + m.vout * m.iout / 500000;
 	int32_t target = SLOW + (t - STOP) * (FULL - SLOW) / (HOT - STOP);
 	if (target > FULL)
 		target = FULL;

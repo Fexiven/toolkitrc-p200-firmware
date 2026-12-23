@@ -12,7 +12,7 @@
 #include "usb.h"
 
 enum { PERIOD = 360, FRAC = 16 };       /* 200 kHz; on-times are kept in 1/16 counts */
-enum { MIN_OFF = 25, MAX_PERIOD = 9000 };
+enum { MIN_ON = 30, MIN_OFF = 25, MAX_PERIOD = 9000 }; /* the drivers swallow pulses below about 18 */
 enum { REFRESH = 1000 * PERIOD };       /* an upper switch opens at least every 5 ms */
 
 enum { VIN_MAX = 30200 };                        /* mV */
@@ -76,18 +76,19 @@ __attribute__((section(".ramcode"))) void tim1_update_irq(void)
 	TIM1_CCR2 = c2;
 }
 
-/* Set the switch pattern for an ideal output voltage. Close to the input voltage the off-time
- * stays at MIN_OFF and the period gets longer instead. */
+static int32_t limit(int32_t v, int32_t lo, int32_t hi)
+{
+	return v < lo ? lo : v > hi ? hi : v;
+}
+
+/* Set the switch pattern for an ideal output voltage. The period is as long as MIN_ON and MIN_OFF
+ * require, which matters at very low voltages and close to the input voltage. */
 static void pwm_set(int32_t vout, int32_t vin)
 {
-	int32_t low = vout < vin ? vout : vin, high = vout < vin ? vin : vout;
-	int32_t n = PERIOD, on = low * (PERIOD * FRAC) / high;
-	if (on > (PERIOD - MIN_OFF) * FRAC) {
-		n = high > low ? MIN_OFF * high / (high - low) : MAX_PERIOD;
-		if (n > MAX_PERIOD)
-			n = MAX_PERIOD;
-		on = (n - MIN_OFF) * FRAC;
-	}
+	uint32_t low = vout < vin ? vout : vin, high = vout < vin ? vin : vout;
+	int32_t for_on = MIN_ON * high / low, for_off = high > low ? MIN_OFF * high / (high - low) : MAX_PERIOD;
+	uint32_t n = limit(for_on > for_off ? for_on : for_off, PERIOD, MAX_PERIOD);
+	uint32_t on = limit(low * n / high * FRAC + low * n % high * FRAC / high, 0, (n - MIN_OFF) * FRAC);
 	__asm__ volatile("cpsid i");
 	pwm.period = n;
 	pwm.on1 = vout < vin ? on : n * FRAC;
@@ -197,11 +198,6 @@ void out_start(int by_pc)
 	out_state = 1;
 }
 
-static int32_t limit(int32_t v, int32_t lo, int32_t hi)
-{
-	return v < lo ? lo : v > hi ? hi : v;
-}
-
 /* Under load the drive is above the reference to make up for losses. The output rises to the
  * drive voltage for a moment when the load is removed. */
 static int32_t highest_vout(void) { return out_drive > out_ref ? out_drive : out_ref; }
@@ -294,7 +290,7 @@ void out_poll(void)
 	if (out_state == 1) { /* 50 ms in the off state, then start at the voltage already there */
 		if (uptime_ms - out_since < 50)
 			return;
-		iout_zero = limit(iout_zero + iout, -50, 50);
+		iout_zero = limit(iout_zero + m.iout, -50, 50); /* nothing flows in the off state */
 		vin_smooth = vin_idle = vin;
 		out_limit = 0;
 		restart_from(vout);
