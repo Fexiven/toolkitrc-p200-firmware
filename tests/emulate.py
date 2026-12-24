@@ -262,7 +262,8 @@ class Chip:
             self.pos += 1
 
     def text_at(self, x, y, w, name):
-        """Read the text in a label back from the drawn pixels, using the firmware's font."""
+        """Read the text in a label back from the drawn pixels, using the firmware's font.
+        A small l looks the same as a capital I and is read as I."""
         src = pathlib.Path(__file__).parent.parent.joinpath("firmware/font.h").read_text()
         height, chars = re.search(rf'struct font {name} = \{{ (\d+), "(.*)", {name}_width', src).groups()
         chars = re.sub(r'\\(\d)""|\\(.)', lambda m: chr(int(m[1])) if m[1] else m[2], chars)
@@ -497,6 +498,7 @@ def test_settings_and_fan(image):
         for x in v:
             total = (total * 31 + x) & 0xFFFFFFFF
         return struct.pack(f"<{len(v) + 1}H", *v, (total ^ total >> 16) & 0xFFFF)
+    c.tick_every = 1  # saving waits for two seconds
     for n in range(66):  # more than one page of records
         want = record(2000 + n * 10, 100 + n)
         ask(c, f"set {2000 + n * 10} {100 + n}")
@@ -530,7 +532,7 @@ def test_settings_and_fan(image):
     print(lines)
     need(lines[0] == ("Ramp up", "28 V/s") and lines[2] == ("Min input", "10.0 V") and lines[4] == ("Soft off", "On"),
          "menu text")
-    need(c.text_at(110, 219, 124, "tiny") == "Change \4V\5" and c.text_at(6, 219, 90, "tiny") == "\4A\5 \6Back", "bottom bar")
+    need(c.text_at(145, 219, 89, "tiny") == "Change \4V\5" and c.text_at(6, 219, 88, "tiny") == "\4A\5 SeIect", "bottom bar")
     config = dict(x.split("=") for x in ask(c, "config").split())
     need(config["ramp_up"] == "28:1:50:0" and config["voltage"] == "5000:100:30000:0", f"config: {config}")
     turn(c, 2, knob="A")
@@ -553,6 +555,9 @@ def test_settings_and_fan(image):
     need("out=0" in ask(c, "read") and not any(c.duties), "the menu does not let the output be switched on")
     press_left(c)
     release(c)
+    c.run(300000)
+    need(c.text_at(6, 219, 88, "tiny") == "\4A\5 SeIect", "a short press does not close the menu")
+    hold_left(c)
     turn(c, 1)
     need("set_mv=5010" in ask(c, "read"), "closing the menu gives the knobs back")
 
@@ -736,9 +741,11 @@ def test_output(c):
     while "?" in (big := c.text_at(122, 53, 114, "medium")):  # a digit is being redrawn
         c.run(3000)
     target = c.text_at(168, 101, 68, "small")
-    need(c.text_at(110, 219, 124, "tiny") == "Output\6 \4V\5", "bottom bar")
+    need(c.text_at(145, 219, 89, "tiny") == "Out\6 \4V\5", "bottom bar")
     need(target == "12.00" and abs(float(big) - 12) < 0.05, f"screen shows {big!r}, target {target!r}")
-    need(c.text_at(4, 158, 141, "large") == "0.0", "power on the screen")
+    need(c.text_at(2, 143, 116, "small") == "0.0 W", "power on the screen")
+    column = [int.from_bytes(c.fb[2 * (y * 240 + 236):][:2], "big") for y in range(171, 213)]
+    need(0x6D9F in column[:20] and 0x6D9F not in column[20:] and 0xFD2B in column[22:], "voltage above current in the graph")
 
     # current limit with resistors, a battery-like load, a lamp and a short circuit
     def holds(ma, what, mode="cc", tolerance=0.04):
@@ -771,13 +778,14 @@ def test_output(c):
     plant.load = ohms(4)
     holds(5000, "100 W on the AC module", "cp")
     c.run(12000000)
-    while "?" in (watts := c.text_at(4, 158, 141, "large")):
+    while "?" in (watts := c.text_at(2, 143, 116, "small")):
         c.run(3000)
-    need(97 < float(watts) < 103, f"power on the screen: {watts!r}")
+    need(97 < float(watts.split()[0]) < 103, f"power on the screen: {watts!r}")
     c.save_png(sys.argv[1].rsplit("/", 1)[0] + "/screen-power.png")
     c.usbc.regs.update({0x31: 0xD0, 0x32: 0x05, 0x33: 0x32, 0x35: 0x00})  # 20 V, 2 A
     holds(3873, "100 W shared with 40 W at the USB-C port", "cp")
     need(values(c)["max_w"] in ("59", "60"), "power budget")
+    need(c.text_at(94, 219, 51, "tiny") == "\00240W", "charging power on the screen")
     c.usbc.present = False
     holds(5000, "charging chip does not answer", "cp")
     c.usbc.present = True
@@ -883,10 +891,10 @@ def test_output(c):
     c.plugged = False
     c.until(lambda: c.is_off(), "pulling the cable stops it too", 40000)
     c.run(3000000)
-    need(c.text_at(125, 6, 61, "tiny") == "", "no PC on the screen without the cable")
+    need(c.text_at(94, 219, 51, "tiny") == "", "no PC on the screen without the cable")
     c.plugged = True
     c.run(3000000)
-    need(values(c)["why"] == "USB_LOST" and c.text_at(125, 6, 61, "tiny") == "\2PC", "and it works again afterwards")
+    need(values(c)["why"] == "USB_LOST" and c.text_at(94, 219, 51, "tiny") == "\2", "and it works again afterwards")
     start()
     need(ask(c, "ustart 100") == "ok" and c.is_off(), "flash work switches the output off")
     c.adc, c.stage_ok, c.tick_every = None, False, 3

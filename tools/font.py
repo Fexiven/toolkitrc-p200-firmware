@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Create firmware/font.h: DejaVu Sans Condensed Bold in four sizes with 4 grey levels, plus a few icons.
+"""Create firmware/font.h: DejaVu Sans Condensed Bold in three sizes with 4 grey levels, plus a few icons.
 
 nix develop .#font -c python3 tools/font.py
 """
@@ -8,10 +8,10 @@ import pathlib
 
 from PIL import Image, ImageDraw, ImageFont
 
-ICONS = "\1\2\6"
+ICONS = "\2\6"
 TEXT = "".join(map(chr, range(32, 127)))
 # name, pixel size, characters
-FONTS = [("tiny", 16, "\1\2\4\5\6\7" + TEXT), ("small", 24, TEXT), ("medium", 40, "0123456789.-"), ("large", 48, "0123456789.-")]
+FONTS = [("tiny", 16, "\2\4\5\6\7" + TEXT), ("small", 24, TEXT), ("medium", 40, "0123456789.-")]
 SPECIAL = {"\4": "\u2039", "\5": "\u203a", "\7": "\u00b0"}
 SCALE = 8
 
@@ -25,9 +25,7 @@ def icon(char, height):
     def at(*points):
         return [(x * SCALE, (y + top) * SCALE) for x, y in points]
     pen = round(1.5 * SCALE)
-    if char == "\1":  # lightning bolt
-        draw.polygon(at((7, 0), (2, 7), (5.4, 7), (4.6, 12), (10, 4.8), (6.4, 4.8)), 255)
-    elif char == "\2":  # USB
+    if char == "\2":  # USB
         for line in (((6, 11), (6, 1)), ((6, 9), (3, 7), (3, 5)), ((6, 7), (9, 5.5), (9, 3.5))):
             draw.line(at(*line), 255, pen, "curve")
         draw.polygon(at((6, 0), (4, 3), (8, 3)), 255)

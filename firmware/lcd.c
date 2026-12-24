@@ -109,6 +109,21 @@ void lcd_text(int x, int y, int w, const struct font *f, const char *t, enum ali
 	lcd_end();
 }
 
+void lcd_graph(int x, int y, int w, int h, const uint8_t *height, uint16_t line, uint16_t area, uint16_t bg)
+{
+	lcd_begin(x, y, w, h);
+	for (int level = h - 1; level >= 0; level--) {
+		int before = height[0];
+		for (int i = 0; i < w; i++) {
+			int now = height[i], low = now < before ? now : before, high = now < before ? before : now;
+			pixel(level > high ? bg : level >= low - 1 ? line : area);
+			before = now;
+		}
+		service();
+	}
+	lcd_end();
+}
+
 void lcd_init(void)
 {
 	static const uint8_t porch[] = { 0x0C, 0x0C, 0x00, 0x33, 0x33 };

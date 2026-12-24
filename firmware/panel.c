@@ -67,7 +67,7 @@ static void knobs_apply(void)
 	}
 }
 
-/* Left button: a short press changes the step size or closes the menu, holding it opens the menu.
+/* Left button: a short press changes the step size, holding it opens or closes the menu.
  * Right button: output on or off. In the menu it only switches off, so that turning the knob
  * cannot switch the output on by accident. */
 static void buttons_apply(uint8_t now)
@@ -79,15 +79,11 @@ static void buttons_apply(uint8_t now)
 		done = 0;
 	}
 	if (now & buttons & 1 && !done && uptime_ms - since >= 600) {
-		menu_open = 1;
+		menu_open = !menu_open;
 		done = 1;
 	}
-	if (~now & buttons & 1 && !done) {
-		if (menu_open)
-			menu_open = 0;
-		else
-			coarse = !coarse;
-	}
+	if (~now & buttons & 1 && !done && !menu_open)
+		coarse = !coarse;
 	if (now & ~buttons & 2) {
 		if (out_is_on())
 			out_off();

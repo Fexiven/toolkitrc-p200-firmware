@@ -13,9 +13,9 @@ enum {
 	BACK = RGB(11, 14, 18), BAR = RGB(21, 26, 33), LINE = RGB(42, 49, 59),
 	WHITE = RGB(238, 241, 245), GREY = RGB(154, 165, 179),
 	BLUE = RGB(109, 179, 255), ORANGE = RGB(255, 164, 92), GREEN = RGB(61, 220, 132), RED = RGB(255, 107, 97),
+	DARK_BLUE = RGB(30, 48, 70), DARK_ORANGE = RGB(66, 47, 32),
 };
 /* icons in the tiny font */
-#define BOLT "\1"
 #define USB "\2"
 #define TURN(name) "\4" name "\5"
 #define PRESS "\6"
@@ -87,7 +87,7 @@ static void pill(const char *t, uint16_t fg, uint16_t bg)
 	if (!changed(0, t, fg, bg))
 		return;
 	int w = lcd_width(&tiny, t) + 14;
-	lcd_fill(6, 3, 118, 21, BAR);
+	lcd_fill(6, 3, 84, 21, BAR);
 	for (int row = 0; row < 21; row++)
 		lcd_fill(6 + inset[row], 3 + row, w - 2 * inset[row], 1, bg);
 	lcd_text(13, PILL_TEXT, w - 14, &tiny, t, LEFT, fg, bg);
@@ -101,21 +101,48 @@ static void draw_top(void)
 {
 	char b[12];
 	if (out_limit && out_state)
-		pill(out_limit == LIMIT_POWER ? "Power limit" : "Current limit", BACK, ORANGE);
+		pill(out_limit == LIMIT_POWER ? "Limit W" : "Limit A", BACK, ORANGE);
 	else if (out_state)
 		pill("On", BACK, GREEN);
 	else
 		pill("Off", out_message ? BACK : WHITE, out_message ? RED : LINE);
 
+	text(number(b, m.temp, 1, 0), DEGREE "C");
+	bar_label(1, 94, PILL_TEXT, 52, b, CENTER, GREY);
 	text(number(b, m.vin, 3, 1), "V");
-	bar_label(1, 188, PILL_TEXT, 46, out_on_ac() ? "AC" : b, RIGHT, GREY);
-	int32_t mw = usbc_mv * usbc_ma / 1000;
-	if (mw > 500) {
-		text(number(text(b, BOLT), mw, 3, 0), "W");
-		bar_label(2, 125, PILL_TEXT, 61, b, CENTER, GREEN);
-	} else {
-		bar_label(2, 125, PILL_TEXT, 61, usb_ready ? USB "PC" : "", CENTER, BLUE);
+	bar_label(2, 186, PILL_TEXT, 48, out_on_ac() ? "AC" : b, RIGHT, GREY);
+}
+
+/* ---- graph: the last two minutes, voltage above current ---- */
+enum { SAMPLES = 240, STRIP = 20 };
+static uint16_t history[2][SAMPLES]; /* mV, mA; the newest is at the end */
+static uint8_t graph_old;
+
+static void sample(void)
+{
+	static uint32_t last;
+	if (uptime_ms - last < 500)
+		return;
+	last = uptime_ms;
+	const int32_t now[2] = { m.vout, m.iout };
+	for (int k = 0; k < 2; k++) {
+		for (int i = 1; i < SAMPLES; i++)
+			history[k][i - 1] = history[k][i];
+		history[k][SAMPLES - 1] = now[k] > 0 ? now[k] : 0;
 	}
+	graph_old = 1;
+}
+/* least: full scale is at least this much, so that noise around zero stays flat */
+static void draw_strip(int y, const uint16_t *v, int least, uint16_t line, uint16_t area)
+{
+	uint8_t height[SAMPLES];
+	int top = least;
+	for (int i = 0; i < SAMPLES; i++)
+		if (v[i] > top)
+			top = v[i];
+	for (int i = 0; i < SAMPLES; i++)
+		height[i] = v[i] * (STRIP - 1) / top;
+	lcd_graph(0, y, SAMPLES, STRIP, height, line, area, BACK);
 }
 
 /* ---- main screen: current on the left and voltage on the right, like the knobs ---- */
@@ -161,41 +188,44 @@ static void draw_main(void)
 	draw_column(9, 122, m.vout, VOLTAGE, "Volts", BLUE);
 
 	if (changed(14, out_message ? out_message : "", 0, 0)) {
-		lcd_fill(0, 140, 240, 74, BACK);
-		for (int slot = 15; slot < 20; slot++)
+		lcd_fill(0, 140, 240, 31, BACK);
+		for (int slot = 15; slot < 18; slot++)
 			shown[slot].text[0] = 0;
 	}
-	text(number(b, m.temp, 1, 0), DEGREE "C");
-	label(18, 162, 146, 74, &tiny, b, RIGHT, GREY);
 	if (out_message) { /* "OVERCURRENT" as "Overcurrent" */
 		char *p = text(b, out_message);
 		while (--p > b)
 			if (*p >= 'A' && *p <= 'Z')
 				*p += 'a' - 'A';
-		label(15, 8, 178, 228, &small, b, LEFT, RED);
-		return;
+		label(15, 0, 143, 240, &small, b, CENTER, RED);
+	} else {
+		text(number(b, mw, 3, 1), " W");
+		label(16, 2, 143, 116, &small, b, CENTER, out_state ? WHITE : GREY);
+		uint32_t s = out_ms / 1000 % 360000;
+		char *p = text(number(b, s / 3600, 0, 0), ":");
+		*p++ = '0' + s / 600 % 6;
+		p = text(number(p, s / 60 % 10, 0, 0), ":");
+		*p++ = '0' + s / 10 % 6;
+		number(p, s % 10, 0, 0);
+		label(17, 122, 143, 116, &small, b, CENTER, GREY);
 	}
-	number(b, mw, 3, 1);
-	label(16, 4, 158, 141, &large, b, RIGHT, out_state ? WHITE : GREY);
-	label(17, 147, 181, 16, &tiny, "W", LEFT, GREY);
-	uint32_t s = out_ms / 1000 % 360000;
-	char *p = text(number(b, s / 3600, 0, 0), ":");
-	*p++ = '0' + s / 600 % 6;
-	p = text(number(p, s / 60 % 10, 0, 0), ":");
-	*p++ = '0' + s / 10 % 6;
-	number(p, s % 10, 0, 0);
-	label(19, 164, 193, 72, &tiny, b, RIGHT, GREY);
+	if (graph_old) {
+		graph_old = 0;
+		draw_strip(171, history[0], 1000, BLUE, DARK_BLUE);
+		draw_strip(193, history[1], 100, ORANGE, DARK_ORANGE);
+	}
 }
 
 /* ---- menu ---- */
 static void menu_row_text(int row, const char *name, const char *value, uint16_t fg, uint16_t bg)
 {
 	int y = 29 + 22 * row + (row > SETTINGS - FIRST_IN_MENU - 1 ? 6 : 0);
-	if (!changed(4 + 2 * row, name, fg, bg) & !changed(5 + 2 * row, value, fg, bg))
-		return;
-	lcd_fill(0, y, 240, 22, bg);
-	lcd_text(10, y + 3, 100, &tiny, name, LEFT, fg, bg);
-	lcd_text(110, y + 3, 120, &tiny, value, RIGHT, fg, bg);
+	if (changed(4 + 2 * row, name, fg, bg)) {
+		lcd_fill(0, y, 240, 22, bg);
+		lcd_text(10, y + 3, 100, &tiny, name, LEFT, fg, bg);
+	}
+	if (changed(5 + 2 * row, value, fg, bg))
+		lcd_text(110, y + 3, 120, &tiny, value, RIGHT, fg, bg);
 }
 static void draw_menu(void)
 {
@@ -221,11 +251,19 @@ static void draw_menu(void)
 	backlight(setting[BRIGHTNESS]);
 }
 
-/* ---- bottom bar: what turning and pressing the knobs does ---- */
+/* ---- bottom bar: what turning and pressing the knobs does, and the USB-C port between them ---- */
 static void draw_bottom(void)
 {
-	bar_label(20, 6, 219, 90, menu_open ? TURN("A") " " PRESS "Back" : TURN("A") " " PRESS "Step", LEFT, ORANGE);
-	bar_label(21, 110, 219, 124, menu_open ? "Change " TURN("V") : "Output" PRESS " " TURN("V"), RIGHT, BLUE);
+	char b[12] = "";
+	int32_t mw = usbc_mv * usbc_ma / 1000;
+	int charging = mw > 500;
+	if (charging || usb_ready)
+		text(b, USB);
+	if (charging && !menu_open)
+		text(number(b + 1, mw, 3, 0), "W");
+	bar_label(20, 6, 219, 88, menu_open ? TURN("A") " Select" : TURN("A") " " PRESS "Step", LEFT, ORANGE);
+	bar_label(21, 94, 219, 51, b, CENTER, charging ? GREEN : BLUE);
+	bar_label(22, 145, 219, 89, menu_open ? "Change " TURN("V") : "Out" PRESS " " TURN("V"), RIGHT, BLUE);
 }
 
 static uint8_t menu_drawn;
@@ -238,12 +276,14 @@ void ui_init(void)
 	lcd_fill(0, 28, 240, 186, BACK);
 	lcd_fill(0, 214, 240, 26, BAR);
 	menu_drawn = menu_open;
+	graph_old = 1;
 }
 
 void ui_update(void)
 {
 	if (menu_drawn != menu_open)
 		ui_init();
+	sample();
 	draw_top();
 	if (menu_open)
 		draw_menu();

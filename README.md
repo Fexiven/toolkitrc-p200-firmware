@@ -3,7 +3,7 @@
 Unofficial, open source firmware for the ToolkitRC P200 V2 bench power supply, with control from the PC.
 It installs over USB. You do not have to open the device, and you can go back to the official firmware.
 
-<img src="docs/img/screen-main.png" width="240" alt="Main screen: 11.99 V, 1.23 A, 14.8 W, output on"> <img src="docs/img/screen-menu.png" width="240" alt="Settings menu">
+<img src="docs/img/screen-main.png" width="240" alt="Main screen with the output on at 24 V and a graph of voltage and current"> <img src="docs/img/screen-menu.png" width="240" alt="Settings menu">
 
 <img src="docs/img/web-panel.png" width="600" alt="Control panel in the browser">
 
@@ -98,15 +98,16 @@ restarts the P200 into its bootloader by itself.
 | Control | Main screen | Menu |
 |---|---|---|
 | Turn **A** | current limit | select a line |
-| Press **A** | step size x1 / x10, the digit it changes is underlined | back |
-| Hold **A** | open the menu | |
+| Press **A** | step size x1 / x10, the digit it changes is underlined | |
+| Hold **A** | open the menu | close the menu |
 | Turn **V** | voltage | change the value |
 | Press **V** | output on / off | output off |
 | Power button | on / off | on / off |
 
-The label at the top left shows the state: **On**, **Current limit**, **Power limit** or **Off**. A red **Off** means that the
-output switched itself off, with the reason below. The top right shows the supply and the USB-C port: a connected PC, or the
-power that goes to a charging device. The menu has more details about the port.
+The label at the top left shows the state: **On**, **Off**, **Limit A** (holding the current limit) or **Limit W** (holding
+the power limit). A red **Off** means that the output switched itself off, with the reason below. The USB symbol at
+the bottom appears when a PC is connected (blue), or with the power in watts when a device is charging (green). The menu has more details about the port. The graph shows the last two minutes,
+voltage above current, each scaled to its highest value.
 
 The output needs AC or a DC input. USB alone only powers the screen and the controls.
 
