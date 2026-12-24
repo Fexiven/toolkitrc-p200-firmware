@@ -1,7 +1,7 @@
 #pragma once
 #include <stdint.h>
 
-extern uint8_t usb_ready; /* the PC has configured us */
+extern uint8_t usb_ready; /* a PC is connected and has configured us */
 
 void usb_start(void);
 void usb_poll(void);

@@ -30,6 +30,7 @@ static uint8_t ep0_buf[64];
 static const uint8_t *ep0_ptr;
 static uint16_t ep0_left;
 static uint8_t ep0_zlp, ep0_out, new_addr;
+static uint8_t configured;
 uint8_t usb_ready;
 
 static char cmd[96];
@@ -129,14 +130,14 @@ static void handle_setup(void)
 	case 0x0005: new_addr = val & 0x7F; ep0_ack(); return;
 	case 0x0009: /* SET_CONFIGURATION */
 		if (val > 1) break;
-		usb_ready = val;
+		configured = val;
 		bulk_reset(val ? NAK : 0, val ? VALID : 0);
 		ep0_ack();
 		return;
-	case 0x8008: ep0_send(&usb_ready, 1, len); return;
+	case 0x8008: ep0_send(&configured, 1, len); return;
 	case 0x8000: case 0x8100: case 0x8200: ep0_send(zero2, 2, len); return;
 	case 0x0201: /* CLEAR_FEATURE(HALT): restart with DATA0 */
-		if (usb_ready) bulk_reset(NAK, VALID);
+		if (configured) bulk_reset(NAK, VALID);
 		ep0_ack();
 		return;
 	case 0x010B: if (val) break; ep0_ack(); return; /* SET_INTERFACE 0 */
@@ -148,11 +149,25 @@ static void handle_setup(void)
 	ep_tx(0, STALL);
 }
 
+/* A PC sends a frame every millisecond. Without frames the cable is unplugged or the PC sleeps;
+ * the configuration stays valid in case they come back. */
+static void watch_frames(void)
+{
+	static uint32_t frame, seen;
+	uint32_t now = USB_FNR & 0x7FF;
+	if (now != frame) {
+		frame = now;
+		seen = uptime_ms;
+	}
+	usb_ready = configured && uptime_ms - seen < 100;
+}
+
 void usb_poll(void)
 {
+	watch_frames();
 	if (USB_ISTR & 0x0400) {
 		USB_ISTR = (uint16_t)~0x0400;
-		usb_ready = new_addr = ep0_out = 0;
+		configured = new_addr = ep0_out = 0;
 		ep0_left = ep0_zlp = 0;
 		USB_BTABLE = 0;
 		PMA(0) = EP0_TX;

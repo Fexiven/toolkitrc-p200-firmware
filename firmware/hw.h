@@ -79,6 +79,7 @@
 #define USB_EPR(n)   R32(0x40005C00 + 4 * (n))
 #define USB_CNTR     R32(0x40005C40)
 #define USB_ISTR     R32(0x40005C44)
+#define USB_FNR      R32(0x40005C48)
 #define USB_DADDR    R32(0x40005C4C)
 #define USB_BTABLE   R32(0x40005C50)
 /* Packet memory: 16-bit words at 32-bit spacing. `o` is the USB-side byte offset. */

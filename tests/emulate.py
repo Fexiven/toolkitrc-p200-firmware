@@ -70,6 +70,8 @@ class Chip:
         self.hse = hse
         self.pc15 = 0
         self.ac_module = True
+        self.plugged = True  # USB cable to a PC
+        self.frame = 0
         self.dma_runs = True
         self.ratio = 0  # mean output/input ratio of the switch pattern
         self.feeds = 0
@@ -139,6 +141,9 @@ class Chip:
             return self.epr[(a - EPR) // 4]
         if a == EPR + 0x44:
             return self.istr
+        if a == EPR + 0x48:
+            self.frame += self.plugged
+            return self.frame & 0x7FF
         return v
 
     def write(self, mu, off, size, v, _):
@@ -874,6 +879,14 @@ def test_output(c):
     c.bus_reset()
     c.until(lambda: c.is_off(), "USB loss stops an output started from the PC")
     configure(c)
+    start()
+    c.plugged = False
+    c.until(lambda: c.is_off(), "pulling the cable stops it too", 40000)
+    c.run(3000000)
+    need(c.text_at(125, 6, 61, "tiny") == "", "no PC on the screen without the cable")
+    c.plugged = True
+    c.run(3000000)
+    need(values(c)["why"] == "USB_LOST" and c.text_at(125, 6, 61, "tiny") == "\2PC", "and it works again afterwards")
     start()
     need(ask(c, "ustart 100") == "ok" and c.is_off(), "flash work switches the output off")
     c.adc, c.stage_ok, c.tick_every = None, False, 3
