@@ -25,6 +25,7 @@ enum { RETRIES = 50 };                  /* fast overcurrent events in a row */
  * to the input. When that raises the input voltage by VIN_RISE, the ramp slows down. */
 enum { RAMP_DOWN_SLOW = 2, RAMP_CC = 3 };
 enum { VIN_RISE = 1000 };
+enum { SHORT_MV = 500, SHORT_MS = 100 }; /* a limited output that stays below this is shorted */
 enum { EMPTY = 500, BACKFEED_MA = -300 }; /* ends the ramp down when switching off */
 
 uint8_t out_state;
@@ -279,7 +280,7 @@ int32_t out_mwh(void) { return energy / 3600000000; }
 /* Called from service(); works once per millisecond. */
 void out_poll(void)
 {
-	static uint32_t checked, good;
+	static uint32_t checked, good, not_short;
 	if (!out_state || uptime_ms == checked)
 		return;
 	uint32_t elapsed = uptime_ms - checked;
@@ -300,7 +301,7 @@ void out_poll(void)
 		out_limit = 0;
 		restart_from(vout);
 		out_state = 2;
-		good = uptime_ms;
+		good = not_short = uptime_ms;
 		pwm_set(out_drive, vin); /* enables the interrupt, which loads both channels together */
 		return;
 	}
@@ -329,4 +330,10 @@ void out_poll(void)
 		good = uptime_ms;
 	else if (uptime_ms - good > 100)
 		out_stop("OUTPUT TOO LOW");
+
+	/* half of the target: low target voltages are no short */
+	if (!setting[SHORT_OFF] || !out_limit || vout >= SHORT_MV || vout >= setting[VOLTAGE] / 2)
+		not_short = uptime_ms;
+	else if (uptime_ms - not_short > SHORT_MS)
+		out_stop("SHORT CIRCUIT");
 }

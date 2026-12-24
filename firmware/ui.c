@@ -54,7 +54,7 @@ static char *number(char *b, int32_t v, int have, int show)
 }
 
 /* ---- labels: a slot remembers what is on the screen ---- */
-enum { SLOTS = 24 };
+enum { SLOTS = 25 };
 static struct {
 	char text[20];
 	uint16_t fg, bg;
@@ -217,22 +217,23 @@ static void draw_main(void)
 }
 
 /* ---- menu ---- */
+enum { ROW = 20 };
 static void menu_row_text(int row, const char *name, const char *value, uint16_t fg, uint16_t bg)
 {
-	int y = 29 + 22 * row + (row > SETTINGS - FIRST_IN_MENU - 1 ? 6 : 0);
+	int y = 29 + ROW * row + (row > SETTINGS - FIRST_IN_MENU - 1 ? 4 : 0);
 	if (changed(4 + 2 * row, name, fg, bg)) {
-		lcd_fill(0, y, 240, 22, bg);
-		lcd_text(10, y + 3, 100, &tiny, name, LEFT, fg, bg);
+		lcd_fill(0, y, 240, ROW, bg);
+		lcd_text(10, y + 2, 100, &tiny, name, LEFT, fg, bg);
 	}
 	if (changed(5 + 2 * row, value, fg, bg))
-		lcd_text(110, y + 3, 120, &tiny, value, RIGHT, fg, bg);
+		lcd_text(110, y + 2, 120, &tiny, value, RIGHT, fg, bg);
 }
 static void draw_menu(void)
 {
 	char b[20];
 	int row = 0;
 	if (changed(3, "menu", 0, 0))
-		lcd_fill(0, 141, 240, 1, LINE);
+		lcd_fill(0, 150, 240, 1, LINE);
 	for (int i = FIRST_IN_MENU; i < SETTINGS; i++) {
 		const struct setting *s = &setting_info[i];
 		if (s->max == 1)
@@ -261,9 +262,9 @@ static void draw_bottom(void)
 		text(b, USB);
 	if (charging && !menu_open)
 		text(number(b + 1, mw, 3, 0), "W");
-	bar_label(20, 6, 219, 88, menu_open ? TURN("A") " Select" : TURN("A") " " PRESS "Step", LEFT, ORANGE);
-	bar_label(21, 94, 219, 51, b, CENTER, charging ? GREEN : BLUE);
-	bar_label(22, 145, 219, 89, menu_open ? "Change " TURN("V") : "Out" PRESS " " TURN("V"), RIGHT, BLUE);
+	bar_label(22, 6, 219, 88, menu_open ? TURN("A") " Select" : TURN("A") " " PRESS "Step", LEFT, ORANGE);
+	bar_label(23, 94, 219, 51, b, CENTER, charging ? GREEN : BLUE);
+	bar_label(24, 145, 219, 89, menu_open ? "Change " TURN("V") : "Out" PRESS " " TURN("V"), RIGHT, BLUE);
 }
 
 static uint8_t menu_drawn;

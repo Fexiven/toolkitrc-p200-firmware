@@ -484,7 +484,8 @@ def hold_left(c):
     release(c)
 
 
-DEFAULTS = (5000, 1000, 25, 25, 100, 10, 1)
+DEFAULTS = (5000, 1000, 25, 25, 100, 10, 1, 1)
+RECORD = 2 * (len(DEFAULTS) + 1)
 
 
 def test_settings_and_fan(image):
@@ -502,7 +503,7 @@ def test_settings_and_fan(image):
     for n in range(66):  # more than one page of records
         want = record(2000 + n * 10, 100 + n)
         ask(c, f"set {2000 + n * 10} {100 + n}")
-        c.until(lambda n=n, want=want: bytes(c.mu.mem_read(0x0801FC00 + n % 64 * 16, 16)) == want, f"record {n} saved")
+        c.until(lambda n=n, want=want: bytes(c.mu.mem_read(0x0801FC00 + n % (0x400 // RECORD) * RECORD, RECORD)) == want, f"record {n} saved")
     need(c.erased == [0x0801FC00], "the page is erased only when it is full")
 
     def boot(page):
@@ -528,9 +529,9 @@ def test_settings_and_fan(image):
     turn(c, 3)
     c.run(3000000)
     c.save_png(sys.argv[1].rsplit("/", 1)[0] + "/screen-menu.png")
-    lines = [(c.text_at(10, y, 100, "tiny"), c.text_at(110, y, 120, "tiny")) for y in range(32, 121, 22)]
+    lines = [(c.text_at(10, y, 100, "tiny"), c.text_at(110, y, 120, "tiny")) for y in range(31, 132, 20)]
     print(lines)
-    need(lines[0] == ("Ramp up", "28 V/s") and lines[2] == ("Min input", "10.0 V") and lines[4] == ("Soft off", "On"),
+    need(lines[0] == ("Ramp up", "28 V/s") and lines[2] == ("Min input", "10.0 V") and lines[4:] == [("Soft off", "On"), ("Short off", "On")],
          "menu text")
     need(c.text_at(145, 219, 89, "tiny") == "Change \4V\5" and c.text_at(6, 219, 88, "tiny") == "\4A\5 SeIect", "bottom bar")
     config = dict(x.split("=") for x in ask(c, "config").split())
@@ -540,7 +541,7 @@ def test_settings_and_fan(image):
     need("min_input=95:" in ask(c, "config"), "knob A selects the row")
     turn(c, 9, knob="A")
     turn(c, 2)
-    need("soft_off=1:" in ask(c, "config"), "the last row and the highest value are the end")
+    need("short_off=1:" in ask(c, "config"), "the last row and the highest value are the end")
     need("set_mv=5000 set_ma=1000" in ask(c, "read"), "the menu leaves voltage and current alone")
     c.save_png(sys.argv[1].rsplit("/", 1)[0] + "/screen-menu.png")
     need(ask(c, "config brightness 3") == "ok", "brightness")
@@ -769,9 +770,26 @@ def test_output(c):
     start(20000, 100)
     plant.load = lambda mv: max(0, (mv - 16000) / 10)
     holds(100, "LED band")
+    need(ask(c, "config short_off 0") == "ok", "short detection off")
     start(5000, 1000)
     plant.load = ohms(0.05)
     holds(1000, "short circuit", tolerance=0.1)
+    need(ask(c, "config short_off 1") == "ok", "short detection on")
+    for ma in (100, 1000, 10000):
+        plant.load = ohms(1000)
+        start(5000, ma)
+        since = int(ask(c, "info").split("up_ms=")[1])
+        plant.load = ohms(0.02)
+        c.until(lambda: c.is_off(), f"a short circuit at {ma} mA switches the output off", 40000)
+        need(values(c)["why"] == "SHORT_CIRCUIT", f"reason: {values(c)}")
+        took = int(ask(c, "info").split("up_ms=")[1]) - since
+        print(f"short circuit at {ma} mA: off after {took} ms or less")
+        need(100 <= took < 300, f"short circuit: {took} ms")
+    for mv, ma, ohm in ((5000, 1000, 0.7), (300, 1000, 0.25)):
+        plant.load = ohms(1000)
+        start(mv, ma)
+        plant.load = ohms(ohm)
+        holds(ma, f"{ohm} ohm at {mv} mV is no short", tolerance=0.1)
 
     # power limit
     start(25000, 10000)

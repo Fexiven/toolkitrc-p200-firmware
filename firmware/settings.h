@@ -3,7 +3,7 @@
 #pragma once
 #include <stdint.h>
 
-enum { VOLTAGE, CURRENT, RAMP_UP, RAMP_DOWN, MIN_INPUT, BRIGHTNESS, SOFT_OFF, SETTINGS };
+enum { VOLTAGE, CURRENT, RAMP_UP, RAMP_DOWN, MIN_INPUT, BRIGHTNESS, SOFT_OFF, SHORT_OFF, SETTINGS };
 enum { FIRST_IN_MENU = RAMP_UP }; /* voltage and current have their own knobs */
 
 struct setting {
