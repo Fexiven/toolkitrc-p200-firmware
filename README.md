@@ -30,19 +30,6 @@ It installs over USB. You do not have to open the device, and you can go back to
 
 Not supported: sounds, other languages.
 
-### What has been tested
-
-| | On a real P200 V2 | In the emulator |
-|---|---|---|
-| 1–30 V without load, AC module | ✅ | ✅ |
-| Constant voltage and current limit | ✅ up to 57 W, for a few seconds | ✅ up to 10 A |
-| Long runs at high power, heat | ❌ | ❌ |
-| 100 W and 210 W limits | ❌ | ✅ |
-| Battery or other DC source as input | ❌ | ✅ |
-| Switching off on a short circuit | ✅ at 5 V | ✅ |
-| USB-C charging display | ✅ with one power bank, 20 V | ✅ |
-| Other protections (overvoltage, overcurrent, ...) | ❌ | ✅ |
-
 Only the **V2** hardware is supported (official firmware 2.06 or later). Do not install it on the first P200.
 
 ## Install
