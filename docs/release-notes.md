@@ -1,6 +1,6 @@
 Unofficial open firmware for the **ToolkitRC P200 V2**. Please read the [README](https://github.com/Fexiven/toolkitrc-p200-firmware#readme) before installing.
 
-> **Early release, use at your own risk.** Earlier versions were tested on one device, up to 57 W for a few seconds. The changes in this version have been tested in an emulator only. Long runs at high power, battery input and most protections have not been tested on real hardware. Do not leave it running unattended. Not for the first P200 (V1).
+> **Early release, use at your own risk.** This version works on one device. Earlier versions were tested on it up to 57 W for a few seconds. Long runs at high power, battery input and most protections have not been tested on real hardware. Do not leave it running unattended. Not for the first P200 (V1).
 
 ## New
 - Short tones: high means on, low means off, two are a notice and three a fault. Volume 0 to 5 (`Sound` in the menu)
