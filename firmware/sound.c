@@ -31,7 +31,7 @@ static const struct note {
 	[SOUND_LIMIT]     = { HIGH, HIGH },
 	[SOUND_FAULT]     = { HIGH, HIGH, HIGH },
 };
-static const uint16_t volume[] = { 0, 300, 900, 2400 }; /* timer counts, of 2880: the loudest is clipped to a square */
+static const uint16_t volume[] = { 0, 200, 450, 900, 1500, 2400 }; /* timer counts, of 2880: the loudest is clipped to a square */
 
 static const struct note *next; /* 0 = silent */
 static uint32_t wait;

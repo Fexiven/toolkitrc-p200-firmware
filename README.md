@@ -29,7 +29,7 @@ It installs over USB. You do not have to open the device, and you can go back to
   [command line tool](tools/p200.py)
 - Updates over USB in seconds, without buttons or replugging
 
-Not supported: sounds, other languages.
+Not supported: other languages.
 
 Only the **V2** hardware is supported (official firmware 2.06 or later). Do not install it on the first P200.
 

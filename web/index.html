@@ -302,7 +302,7 @@ function draw() {
 const probe = document.body.appendChild(Object.assign(document.createElement('span'), { hidden: true }));
 
 /* ---- settings: "name=value:min:max:decimals ..." from the device ---- */
-const LABELS = { ramp_up: 'Ramp up (V/s)', ramp_down: 'Ramp down (V/s)', min_input: 'Minimum input (V)', brightness: 'Brightness', soft_off: 'Ramp down when switching off', short_off: 'Short protection (s, 0\u00a0=\u00a0off)', sound: 'Sound (0\u00a0=\u00a0off, 3\u00a0=\u00a0loud)' };
+const LABELS = { ramp_up: 'Ramp up (V/s)', ramp_down: 'Ramp down (V/s)', min_input: 'Minimum input (V)', brightness: 'Brightness', soft_off: 'Ramp down when switching off', short_off: 'Short protection (s, 0\u00a0=\u00a0off)', sound: 'Sound (0\u00a0=\u00a0off, 5\u00a0=\u00a0loud)' };
 
 function showSettings(text) {
 	const fields = text.split(' ').map(entry => {

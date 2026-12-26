@@ -502,7 +502,7 @@ def hold_left(c):
     release(c)
 
 
-DEFAULTS = (5000, 1000, 1, 25, 25, 100, 10, 5, 2)
+DEFAULTS = (5000, 1000, 1, 25, 25, 100, 10, 5, 3)
 RECORD = 2 * (len(DEFAULTS) + 1)
 
 
@@ -550,7 +550,7 @@ def test_settings_and_fan(image):
     lines = [(c.text_at(10, y, 150, "tiny"), c.text_at(160, y, 70, "tiny")) for y in range(31, 132, 20)]
     print(lines)
     need(lines[0] == ("Ramp up", "28 V/s") and lines[2] == ("Minimum input", "10.0 V")
-         and lines[4:] == [("Short protection", "0.5 s"), ("Sound", "2")],
+         and lines[4:] == [("Short protection", "0.5 s"), ("Sound", "3")],
          "menu text")
     need(c.text_at(145, 219, 89, "tiny") == "Change \4V\5" and c.text_at(6, 219, 88, "tiny") == "\4A\5 \6Back", "bottom bar")
     config = dict(x.split("=") for x in ask(c, "config").split())
@@ -560,7 +560,7 @@ def test_settings_and_fan(image):
     need("min_input=95:" in ask(c, "config"), "knob A selects the row")
     turn(c, 9, knob="A")
     turn(c, 9)
-    need("sound=3:" in ask(c, "config"), "the last row and the highest value are the end")
+    need("sound=5:" in ask(c, "config"), "the last row and the highest value are the end")
     turn(c, -1, knob="A")
     turn(c, 17)
     need("short_off=20:" in ask(c, "config"), "the longest time")
@@ -660,7 +660,7 @@ def test_sounds(image):
     c.until(lambda: not c.pa_out & 1 << 10, "then it goes off")
     c.power_button()
     heard(c, "power-on")
-    need(ask(c, "config sound 3") == "ok" and ask(c, "on") == "ok" and heard(c, "loud") == "H", "the loudest")
+    need(ask(c, "config sound 5") == "ok" and ask(c, "on") == "ok" and heard(c, "loud") == "H", "the loudest")
     need(ask(c, "off") == "ok" and heard(c, "loud-stop") == "L", "the loudest")
     need(ask(c, "config sound 0") == "ok" and ask(c, "on") == "ok", "on without sound")
     c.power_button()

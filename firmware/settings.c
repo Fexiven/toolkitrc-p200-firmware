@@ -14,7 +14,7 @@ const struct setting setting_info[SETTINGS] = {
 	[MIN_INPUT]  = { "min_input", "Minimum input", " V", 70, 280, 1, 100, 1 },
 	[BRIGHTNESS] = { "brightness", "Brightness", "", 1, 10, 1, 10, 0 },
 	[SHORT_OFF]  = { "short_off", "Short protection", " s", 0, 20, 1, 5, 1 },
-	[SOUND]      = { "sound", "Sound", "", 0, 3, 1, 2, 0 },
+	[SOUND]      = { "sound", "Sound", "", 0, 5, 1, 3, 0 },
 };
 int32_t setting[SETTINGS];
 
