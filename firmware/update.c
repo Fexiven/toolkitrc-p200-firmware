@@ -33,7 +33,7 @@ static void install(uint32_t size)
 	__builtin_unreachable();
 }
 
-static uint32_t crc32(uint32_t a, uint32_t n)
+uint32_t crc32(uint32_t a, uint32_t n)
 {
 	uint32_t crc = ~0u;
 	for (uint32_t i = 0; i < n; i++) {

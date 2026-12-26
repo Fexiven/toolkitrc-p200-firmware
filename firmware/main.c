@@ -11,6 +11,7 @@
 #include "output.h"
 #include "panel.h"
 #include "settings.h"
+#include "sound.h"
 #include "ui.h"
 #include "usb.h"
 #include "usbc.h"
@@ -27,6 +28,7 @@ void service(void)
 	}
 	inputs_poll(tick);
 	out_poll();
+	sound_poll();
 }
 
 /* Like delay_ms, but keeps USB alive. */
@@ -78,6 +80,7 @@ static void __attribute__((noreturn, used)) start(void)
 	adc_init();
 	out_init();
 	fan_init();
+	sound_init();
 	usbc_init();
 	settings_load();
 	usb_start();
@@ -88,6 +91,7 @@ static void __attribute__((noreturn, used)) start(void)
 		if (powered != screen_on) {
 			screen_on = powered;
 			if (screen_on) {
+				sound_play(SOUND_POWER_ON);
 				lcd_init();
 				ui_init();
 				backlight(setting[BRIGHTNESS]);

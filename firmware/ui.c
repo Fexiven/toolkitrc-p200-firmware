@@ -87,7 +87,7 @@ static void pill(const char *t, uint16_t fg, uint16_t bg)
 	if (!changed(0, t, fg, bg))
 		return;
 	int w = lcd_width(&tiny, t) + 14;
-	lcd_fill(6, 3, 84, 21, BAR);
+	lcd_fill(6, 3, 86, 21, BAR);
 	for (int row = 0; row < 21; row++)
 		lcd_fill(6 + inset[row], 3 + row, w - 2 * inset[row], 1, bg);
 	lcd_text(13, PILL_TEXT, w - 14, &tiny, t, LEFT, fg, bg);
@@ -100,7 +100,9 @@ static void bar_label(int slot, int x, int y, int w, const char *t, enum align a
 static void draw_top(void)
 {
 	char b[12];
-	if (out_limit && out_state)
+	if (out_state && !out_is_on())
+		pill("Stopping", BACK, ORANGE);
+	else if (out_limit && out_state)
 		pill(out_limit == LIMIT_POWER ? "Limit W" : "Limit A", BACK, ORANGE);
 	else if (out_state)
 		pill("On", BACK, GREEN);
@@ -113,15 +115,15 @@ static void draw_top(void)
 	bar_label(2, 186, PILL_TEXT, 48, out_on_ac() ? "AC" : b, RIGHT, GREY);
 }
 
-/* ---- graph: the last two minutes, voltage above current ---- */
-enum { SAMPLES = 240, STRIP = 20 };
+/* ---- graph: the last two minutes, voltage above current, each with its full scale ---- */
+enum { SAMPLES = 192, EVERY = 625, STRIP = 20 };
 static uint16_t history[2][SAMPLES]; /* mV, mA; the newest is at the end */
 static uint8_t graph_old;
 
 static void sample(void)
 {
 	static uint32_t last;
-	if (uptime_ms - last < 500)
+	if (uptime_ms - last < EVERY)
 		return;
 	last = uptime_ms;
 	const int32_t now[2] = { m.vout, m.iout };
@@ -133,8 +135,9 @@ static void sample(void)
 	graph_old = 1;
 }
 /* least: full scale is at least this much, so that noise around zero stays flat */
-static void draw_strip(int y, const uint16_t *v, int least, uint16_t line, uint16_t area)
+static void draw_strip(int slot, int y, const uint16_t *v, int least, int decimals, uint16_t line, uint16_t area)
 {
+	char b[12];
 	uint8_t height[SAMPLES];
 	int top = least;
 	for (int i = 0; i < SAMPLES; i++)
@@ -143,10 +146,12 @@ static void draw_strip(int y, const uint16_t *v, int least, uint16_t line, uint1
 	for (int i = 0; i < SAMPLES; i++)
 		height[i] = v[i] * (STRIP - 1) / top;
 	lcd_graph(0, y, SAMPLES, STRIP, height, line, area, BACK);
+	number(b, top, 3, decimals);
+	label(slot, SAMPLES + 1, y, 46, &tiny, b, RIGHT, line);
 }
 
 /* ---- main screen: current on the left and voltage on the right, like the knobs ---- */
-static void draw_column(int slot, int x, int32_t now, int target, const char *unit, uint16_t colour)
+static void draw_column(int slot, int x, int32_t now, int target, const char *unit, uint16_t colour, int limited)
 {
 	static int filled[2];
 	char b[12];
@@ -163,11 +168,12 @@ static void draw_column(int slot, int x, int32_t now, int target, const char *un
 	}
 
 	number(b, setting[target], 3, 2);
-	label(slot + 3, x + 46, 101, 68, &small, b, RIGHT, WHITE);
+	label(slot + 3, x + 46, 101, 68, &small, b, RIGHT, limited ? colour : WHITE);
 	/* line under the digit that one knob click changes */
-	if (changed(slot + 4, coarse ? "10" : "1", WHITE, BACK)) {
+	static const char *const below[] = { "0", "00", ".000" }; /* as wide as the text from that digit on */
+	if (changed(slot + 4, below[digit], WHITE, BACK)) {
 		lcd_fill(x + 46, 125, 68, 2, BACK);
-		lcd_fill(x + 114 - (coarse ? 30 : 15), 125, 14, 2, WHITE);
+		lcd_fill(x + 114 - lcd_width(&small, below[digit]), 125, 14, 2, WHITE);
 	}
 }
 static void draw_main(void)
@@ -184,10 +190,12 @@ static void draw_main(void)
 		return;
 	last = uptime_ms;
 	int32_t amps = m.iout < 0 && m.iout > -20 ? 0 : m.iout, mw = m.vout * amps / 1000;
-	draw_column(4, 3, amps, CURRENT, "Amps", ORANGE);
-	draw_column(9, 122, m.vout, VOLTAGE, "Volts", BLUE);
+	draw_column(4, 3, amps, CURRENT, "Amps", ORANGE, out_state && out_limit == LIMIT_CURRENT);
+	draw_column(9, 122, m.vout, VOLTAGE, "Volts", BLUE, 0);
 
-	if (changed(14, out_message ? out_message : "", 0, 0)) {
+	/* one line: why the output is off, how to get to the menu until it is first used, or the numbers */
+	int unused = !out_state && !out_ms;
+	if (changed(14, out_message ? out_message : unused ? "unused" : "", 0, 0)) {
 		lcd_fill(0, 140, 240, 31, BACK);
 		for (int slot = 15; slot < 18; slot++)
 			shown[slot].text[0] = 0;
@@ -198,9 +206,15 @@ static void draw_main(void)
 			if (*p >= 'A' && *p <= 'Z')
 				*p += 'a' - 'A';
 		label(15, 0, 143, 240, &small, b, CENTER, RED);
+	} else if (unused) {
+		label(15, 0, 143, 240, &small, "Hold A for menu", CENTER, GREY);
 	} else {
-		text(number(b, mw, 3, 1), " W");
-		label(16, 2, 143, 116, &small, b, CENTER, out_state ? WHITE : GREY);
+		int32_t mwh = out_mwh();
+		if (out_state)
+			text(number(b, mw, 3, 1), " W");
+		else
+			text(number(b, mwh, 3, mwh < 100000 ? 2 : 0), " Wh");
+		label(16, 2, 143, 116, &small, b, CENTER, !out_state ? GREY : out_limit == LIMIT_POWER ? ORANGE : WHITE);
 		uint32_t s = out_ms / 1000 % 360000;
 		char *p = text(number(b, s / 3600, 0, 0), ":");
 		*p++ = '0' + s / 600 % 6;
@@ -211,8 +225,8 @@ static void draw_main(void)
 	}
 	if (graph_old) {
 		graph_old = 0;
-		draw_strip(171, history[0], 1000, BLUE, DARK_BLUE);
-		draw_strip(193, history[1], 100, ORANGE, DARK_ORANGE);
+		draw_strip(18, 171, history[0], 1000, 1, BLUE, DARK_BLUE);
+		draw_strip(19, 193, history[1], 100, 2, ORANGE, DARK_ORANGE);
 	}
 }
 
@@ -220,24 +234,24 @@ static void draw_main(void)
 enum { ROW = 20 };
 static void menu_row_text(int row, const char *name, const char *value, uint16_t fg, uint16_t bg)
 {
-	int y = 29 + ROW * row + (row > SETTINGS - FIRST_IN_MENU - 1 ? 4 : 0);
+	int info = row >= SETTINGS - FIRST_IN_MENU, y = 29 + ROW * row + 4 * info, w = info ? 90 : 150;
 	if (changed(4 + 2 * row, name, fg, bg)) {
 		lcd_fill(0, y, 240, ROW, bg);
-		lcd_text(10, y + 2, 100, &tiny, name, LEFT, fg, bg);
+		lcd_text(10, y + 2, w, &tiny, name, LEFT, fg, bg);
 	}
 	if (changed(5 + 2 * row, value, fg, bg))
-		lcd_text(110, y + 2, 120, &tiny, value, RIGHT, fg, bg);
+		lcd_text(10 + w, y + 2, 220 - w, &tiny, value, RIGHT, fg, bg);
 }
 static void draw_menu(void)
 {
 	char b[20];
 	int row = 0;
 	if (changed(3, "menu", 0, 0))
-		lcd_fill(0, 150, 240, 1, LINE);
+		lcd_fill(0, 30 + ROW * (SETTINGS - FIRST_IN_MENU), 240, 1, LINE);
 	for (int i = FIRST_IN_MENU; i < SETTINGS; i++) {
 		const struct setting *s = &setting_info[i];
-		if (s->max == 1)
-			text(b, setting[i] ? "On" : "Off");
+		if (!setting[i])
+			text(b, "Off");
 		else
 			text(number(b, setting[i], s->decimals, s->decimals), s->unit);
 		menu_row_text(row++, s->label, b, menu_row == i ? BACK : WHITE, menu_row == i ? BLUE : BACK);
@@ -262,9 +276,9 @@ static void draw_bottom(void)
 		text(b, USB);
 	if (charging && !menu_open)
 		text(number(b + 1, mw, 3, 0), "W");
-	bar_label(22, 6, 219, 88, menu_open ? TURN("A") " Select" : TURN("A") " " PRESS "Step", LEFT, ORANGE);
+	bar_label(22, 6, 219, 88, menu_open ? TURN("A") " " PRESS "Back" : TURN("A") " " PRESS "Step", LEFT, ORANGE);
 	bar_label(23, 94, 219, 51, b, CENTER, charging ? GREEN : BLUE);
-	bar_label(24, 145, 219, 89, menu_open ? "Change " TURN("V") : "Out" PRESS " " TURN("V"), RIGHT, BLUE);
+	bar_label(24, 145, 219, 89, menu_open ? "Change " TURN("V") : out_is_on() ? "Stop" PRESS " " TURN("V") : "Start" PRESS " " TURN("V"), RIGHT, BLUE);
 }
 
 static uint8_t menu_drawn;

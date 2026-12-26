@@ -9,6 +9,7 @@
 #include "output.h"
 #include "panel.h"
 #include "settings.h"
+#include "sound.h"
 #include "usb.h"
 #include "usbc.h"
 
@@ -25,7 +26,9 @@ enum { RETRIES = 50 };                  /* fast overcurrent events in a row */
  * to the input. When that raises the input voltage by VIN_RISE, the ramp slows down. */
 enum { RAMP_DOWN_SLOW = 2, RAMP_CC = 3 };
 enum { VIN_RISE = 1000 };
-enum { SHORT_MV = 500, SHORT_MS = 100 }; /* a limited output that stays below this is shorted */
+/* A limited output that stays below this for the time in the setting is shorted. Empty capacitors
+ * and starting motors look the same at first. */
+enum { SHORT_MV = 500 };
 enum { EMPTY = 500, BACKFEED_MA = -300 }; /* ends the ramp down when switching off */
 
 uint8_t out_state;
@@ -143,11 +146,15 @@ void out_stop(const char *why)
 	out_state = 0;
 	ending = 0;
 	out_message = why;
+	if (why)
+		sound_play(SOUND_FAULT);
 }
 
 /* Normal switch-off: bring the voltage down first, so nothing is left on the terminals. */
 void out_off(void)
 {
+	if (out_is_on())
+		sound_play(SOUND_STOP);
 	if (out_state != 2 || !setting[SOFT_OFF]) {
 		out_stop(0);
 		return;
@@ -191,6 +198,7 @@ void out_start(int by_pc)
 	else if (vin < setting[MIN_INPUT] * 100) out_message = "INPUT TOO LOW";
 	else if (vin > VIN_MAX) out_message = "INPUT TOO HIGH";
 	else if (vout > VOUT_MAX + 1000) out_message = "OUTPUT HAS VOLTS";
+	sound_play(out_message ? SOUND_REFUSED : SOUND_START);
 	if (out_message)
 		return;
 
@@ -326,6 +334,12 @@ void out_poll(void)
 	fast_max[V_OUT] = adc_limit(V_OUT, highest_vout() + 1000);
 	pwm_set(out_drive, vin_smooth);
 
+	static uint32_t last_limit = -2000u; /* one sound, even when the limit comes and goes */
+	if (out_limit) {
+		if (uptime_ms - last_limit > 2000)
+			sound_play(SOUND_LIMIT);
+		last_limit = uptime_ms;
+	}
 	if (out_limit || out_ref - vout < 300 + out_ref / 20)
 		good = uptime_ms;
 	else if (uptime_ms - good > 100)
@@ -334,6 +348,6 @@ void out_poll(void)
 	/* half of the target: low target voltages are no short */
 	if (!setting[SHORT_OFF] || !out_limit || vout >= SHORT_MV || vout >= setting[VOLTAGE] / 2)
 		not_short = uptime_ms;
-	else if (uptime_ms - not_short > SHORT_MS)
+	else if (uptime_ms - not_short > (uint32_t)setting[SHORT_OFF] * 100)
 		out_stop("SHORT CIRCUIT");
 }

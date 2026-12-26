@@ -8,12 +8,13 @@
 const struct setting setting_info[SETTINGS] = {
 	[VOLTAGE]    = { "voltage", "Voltage", " mV", 100, 30000, 10, 5000, 0 },
 	[CURRENT]    = { "current", "Current", " mA", 10, 10000, 10, 1000, 0 },
+	[SOFT_OFF]   = { "soft_off", "", "", 0, 1, 1, 1, 0 },
 	[RAMP_UP]    = { "ramp_up", "Ramp up", " V/s", 1, 50, 1, 25, 0 },
 	[RAMP_DOWN]  = { "ramp_down", "Ramp down", " V/s", 1, 50, 1, 25, 0 },
-	[MIN_INPUT]  = { "min_input", "Min input", " V", 70, 280, 1, 100, 1 },
+	[MIN_INPUT]  = { "min_input", "Minimum input", " V", 70, 280, 1, 100, 1 },
 	[BRIGHTNESS] = { "brightness", "Brightness", "", 1, 10, 1, 10, 0 },
-	[SOFT_OFF]   = { "soft_off", "Soft off", "", 0, 1, 1, 1, 0 },
-	[SHORT_OFF]  = { "short_off", "Short off", "", 0, 1, 1, 1, 0 },
+	[SHORT_OFF]  = { "short_off", "Short protection", " s", 0, 20, 1, 5, 1 },
+	[SOUND]      = { "sound", "Sound", "", 0, 3, 1, 2, 0 },
 };
 int32_t setting[SETTINGS];
 

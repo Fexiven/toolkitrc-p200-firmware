@@ -35,7 +35,7 @@ Never write below 0x08009000. Only the first 12 KB are write protected.
 | PA4, PA5, PA6, PA7, PB2 | screen: CS, clock, D/C, data, reset (ST7789, 240x240, SPI mode 3) |
 | PB3 | backlight, TIM2 channel 2 |
 | PB9 | fan, TIM4 channel 4 |
-| PB8 | beeper (inferred), not used |
+| PB8 | beeper without its own oscillator, TIM4 channel 3 (inferred: the official firmware toggles it at 0.7 to 6 kHz) |
 | PB10, PB11 | I2C to the USB-C charging chip (SW35xx, inferred) at address 0x3C |
 | PA11, PA12 | USB |
 | PA15 | pull-up of USB D+: high = visible to the PC |

@@ -4,10 +4,12 @@
 Checks enumeration, commands, the flash dump, and that no forbidden register is
 written. It does not model analog behaviour, USB timing or the real bootloader.
 """
+import cmath
 import pathlib
 import re
 import struct
 import sys
+import wave
 import zlib
 
 import unicorn as uc
@@ -73,6 +75,7 @@ class Chip:
         self.plugged = True  # USB cable to a PC
         self.frame = 0
         self.dma_runs = True
+        self.beeper = []  # samples played, timer counts
         self.ratio = 0  # mean output/input ratio of the switch pattern
         self.feeds = 0
         self.tick = 0
@@ -125,6 +128,8 @@ class Chip:
             return v & ~0xC | (v & 3) << 2
         if a == 0x40020000:
             return 2 if self.dma_runs else 0
+        if a == 0x40020084:
+            return self.beeper_dma()
         if a == 0x40010808:
             return (not self.ac_module) << 14
         if a == 0x40011008:
@@ -155,6 +160,9 @@ class Chip:
             need(v & 0xFFFF in (4, 8, 0xF0, 1 << 10, 1 << 11, 3 << 10, 1 << 12, 1 << 15), f"GPIOB write touches another pin: {v:#x}")
         if a in (0x40010810, 0x40010814):
             need(v & 0xFFFF in (1 << 4, 1 << 6, 1 << 10, 1 << 14, 1 << 15), f"GPIOA write touches another pin: {v:#x}")
+        if a == 0x40020080 and v & 1:
+            need(v == 0x5B1 and self.regs[a + 8] == 0x4000083C and self.regs[0x4000080C] == 0x100, "beeper DMA")
+            self.beeper_from, self.beeper_done = self.tick, 0
         if a == 0x40021000:
             v &= ~0x02020002  # ready flags are read-only
         if a == 0x40022004:
@@ -316,6 +324,16 @@ class Chip:
         for level in (1, 0):
             self.pc15 = level
             self.run(1500000 if self.tick_every > 3 else 400000)
+
+    def beeper_dma(self):
+        """Play the ring of samples at 25 per millisecond. Returns how many are left in this round."""
+        if not self.regs.get(0x40020080, 0) & 1:
+            return self.regs.get(0x40020084, 0)
+        ring = struct.unpack("<256H", self.mu.mem_read(self.regs[0x4002008C], 512))
+        now = (self.tick - self.beeper_from) * 25 // self.tick_every
+        self.beeper += [ring[i % 256] for i in range(self.beeper_done, now)]
+        self.beeper_done = now
+        return 256 - now % 256
 
     def refresh_adc(self):
         """What DMA does in the background: fill the eight rounds the firmware reads."""
@@ -484,7 +502,7 @@ def hold_left(c):
     release(c)
 
 
-DEFAULTS = (5000, 1000, 25, 25, 100, 10, 1, 1)
+DEFAULTS = (5000, 1000, 1, 25, 25, 100, 10, 5, 2)
 RECORD = 2 * (len(DEFAULTS) + 1)
 
 
@@ -529,19 +547,29 @@ def test_settings_and_fan(image):
     turn(c, 3)
     c.run(3000000)
     c.save_png(sys.argv[1].rsplit("/", 1)[0] + "/screen-menu.png")
-    lines = [(c.text_at(10, y, 100, "tiny"), c.text_at(110, y, 120, "tiny")) for y in range(31, 132, 20)]
+    lines = [(c.text_at(10, y, 150, "tiny"), c.text_at(160, y, 70, "tiny")) for y in range(31, 132, 20)]
     print(lines)
-    need(lines[0] == ("Ramp up", "28 V/s") and lines[2] == ("Min input", "10.0 V") and lines[4:] == [("Soft off", "On"), ("Short off", "On")],
+    need(lines[0] == ("Ramp up", "28 V/s") and lines[2] == ("Minimum input", "10.0 V")
+         and lines[4:] == [("Short protection", "0.5 s"), ("Sound", "2")],
          "menu text")
-    need(c.text_at(145, 219, 89, "tiny") == "Change \4V\5" and c.text_at(6, 219, 88, "tiny") == "\4A\5 SeIect", "bottom bar")
+    need(c.text_at(145, 219, 89, "tiny") == "Change \4V\5" and c.text_at(6, 219, 88, "tiny") == "\4A\5 \6Back", "bottom bar")
     config = dict(x.split("=") for x in ask(c, "config").split())
     need(config["ramp_up"] == "28:1:50:0" and config["voltage"] == "5000:100:30000:0", f"config: {config}")
     turn(c, 2, knob="A")
     turn(c, -5)
     need("min_input=95:" in ask(c, "config"), "knob A selects the row")
     turn(c, 9, knob="A")
-    turn(c, 2)
-    need("short_off=1:" in ask(c, "config"), "the last row and the highest value are the end")
+    turn(c, 9)
+    need("sound=3:" in ask(c, "config"), "the last row and the highest value are the end")
+    turn(c, -1, knob="A")
+    turn(c, 17)
+    need("short_off=20:" in ask(c, "config"), "the longest time")
+    turn(c, -21)
+    c.run(3000000)
+    need("short_off=0:" in ask(c, "config") and c.text_at(160, 111, 70, "tiny") == "Off", "zero is off")
+    turn(c, -1, knob="A")
+    turn(c, -1)
+    need("brightness=9:" in ask(c, "config"), "one row up")
     need("set_mv=5000 set_ma=1000" in ask(c, "read"), "the menu leaves voltage and current alone")
     c.save_png(sys.argv[1].rsplit("/", 1)[0] + "/screen-menu.png")
     need(ask(c, "config brightness 3") == "ok", "brightness")
@@ -557,8 +585,7 @@ def test_settings_and_fan(image):
     press_left(c)
     release(c)
     c.run(300000)
-    need(c.text_at(6, 219, 88, "tiny") == "\4A\5 SeIect", "a short press does not close the menu")
-    hold_left(c)
+    need(c.text_at(6, 219, 88, "tiny") == "\4A\5 \6Step", "a short press closes the menu")
     turn(c, 1)
     need("set_mv=5010" in ask(c, "read"), "closing the menu gives the knobs back")
 
@@ -581,6 +608,64 @@ def test_settings_and_fan(image):
     steps = [abs(b - a) for s in (up[1:], more, down[:-1]) for a, b in zip(s, s[1:], strict=False)]
     need(max(steps) <= 14, f"the speed glides: largest step {max(steps)} of 2880")
     print("settings and fan ok")
+
+
+def test_sounds(image):
+
+    def heard(c, name):
+        """Wait for the end of a sound, return the tones (one starts every 80 ms) and save it to listen to."""
+        c.until(lambda: c.beeper, f"{name}: the beeper starts")
+        c.until(lambda: not c.regs[0x40020080] & 1, f"{name}: the beeper stops", 40000)
+        need(c.regs[0x4000083C] == 0, "no current through the silent beeper")
+        s, c.beeper = c.beeper, []
+        with wave.open(sys.argv[1].rsplit("/", 1)[0] + f"/{name}.wav", "wb") as f:
+            f.setparams((1, 2, 25000, 0, "NONE", ""))
+            f.writeframes(struct.pack(f"<{len(s)}h", *(v * 11 for v in s)))
+        need(max(s) < 2880 and max(s[-250:]) < 60 and max(s[:60]) == 0, f"{name}: fades out")
+
+        def strength(hz, at):
+            return abs(sum(v * cmath.exp(-2j * cmath.pi * hz * i / 25000) for i, v in enumerate(s[at:at + 1000]))) / 1000
+        tones = [(strength(587, at), strength(880, at)) for at in range(64, len(s) - 1000, 2000)]
+        found = "".join("L" if low > high else "H" for low, high in tones if max(low, high) > max(map(max, tones)) / 2)
+        need(len(s) < 10000, f"{name} is short")
+        print(f"{name}: {len(s) / 25:.0f} ms, peak {max(s)}, {found}")
+        return found
+
+    c = Chip(image)
+    c.mu.mem_write(0x0801FC00, b"\xff" * 0x400)
+    plant = c.adc = Plant()
+    c.stage_ok, c.tick_every = True, 16
+    configure(c)
+    need(heard(c, "power-on") == "LH", "power on")
+    plant.vin = 4300
+    c.run(1000000)
+    need(ask(c, "on") == "INPUT TOO LOW" and heard(c, "refused") == "LL", "refused")
+    plant.vin = 23500
+    c.run(1000000)
+    need(ask(c, "on") == "ok" and heard(c, "start") == "H", "start")
+    plant.load = ohms(1)
+    need(heard(c, "limit") == "HH", "the current limit")
+    c.run(4000000)
+    need(not c.beeper, "a limit that stays is heard once")
+    plant.load = ohms(0.02)
+    need(heard(c, "fault") == "HHH" and values(c)["why"] == "SHORT_CIRCUIT", "a fault")
+    plant.load = ohms(1000)
+    ask(c, "on")
+    heard(c, "start")
+    need(ask(c, "off") == "ok" and heard(c, "stop") == "L", "stop")
+    need(ask(c, "off") == "ok" and not c.beeper, "nothing to stop")
+    c.power_button()
+    need(c.pa_out & 1 << 10, "the supply stays on for the sound")
+    need(heard(c, "power-off") == "HL", "power off")
+    c.until(lambda: not c.pa_out & 1 << 10, "then it goes off")
+    c.power_button()
+    heard(c, "power-on")
+    need(ask(c, "config sound 3") == "ok" and ask(c, "on") == "ok" and heard(c, "loud") == "H", "the loudest")
+    need(ask(c, "off") == "ok" and heard(c, "loud-stop") == "L", "the loudest")
+    need(ask(c, "config sound 0") == "ok" and ask(c, "on") == "ok", "on without sound")
+    c.power_button()
+    c.run(300000)
+    need(not c.beeper and not c.pa_out & 1 << 10, "sound can be switched off")
 
 
 def test_update(c, raw):
@@ -739,14 +824,16 @@ def test_output(c):
     # screen
     start(12000)
     c.run(12000000)
-    while "?" in (big := c.text_at(122, 53, 114, "medium")):  # a digit is being redrawn
+    while not re.fullmatch(r"\d+\.\d\d", big := c.text_at(122, 53, 114, "medium")) or float(big) < 11:  # a digit is being redrawn
         c.run(3000)
     target = c.text_at(168, 101, 68, "small")
-    need(c.text_at(145, 219, 89, "tiny") == "Out\6 \4V\5", "bottom bar")
+    need(c.text_at(145, 219, 89, "tiny") == "Stop\6 \4V\5", "bottom bar")
     need(target == "12.00" and abs(float(big) - 12) < 0.05, f"screen shows {big!r}, target {target!r}")
     need(c.text_at(2, 143, 116, "small") == "0.0 W", "power on the screen")
-    column = [int.from_bytes(c.fb[2 * (y * 240 + 236):][:2], "big") for y in range(171, 213)]
+    column = [int.from_bytes(c.fb[2 * (y * 240 + 191):][:2], "big") for y in range(171, 213)]
     need(0x6D9F in column[:20] and 0x6D9F not in column[20:] and 0xFD2B in column[22:], "voltage above current in the graph")
+    scale = float(c.text_at(193, 171, 46, "tiny"))  # the highest value of the last two minutes
+    need(scale >= 12 and abs(19 - column.index(0x6D9F) - 12 * 19 / scale) <= 1, f"the graph does not fit its scale of {scale}")
 
     # current limit with resistors, a battery-like load, a lamp and a short circuit
     def holds(ma, what, mode="cc", tolerance=0.04):
@@ -775,8 +862,9 @@ def test_output(c):
     plant.load = ohms(0.05)
     holds(1000, "short circuit", tolerance=0.1)
     need(ask(c, "config short_off 1") == "ok", "short detection on")
-    for ma in (100, 1000, 10000):
+    for ma, tenths in ((100, 1), (10000, 1), (1000, 5), (10000, 20)):
         plant.load = ohms(1000)
+        need(ask(c, f"config short_off {tenths}") == "ok", "short detection time")
         start(5000, ma)
         since = int(ask(c, "info").split("up_ms=")[1])
         plant.load = ohms(0.02)
@@ -784,7 +872,30 @@ def test_output(c):
         need(values(c)["why"] == "SHORT_CIRCUIT", f"reason: {values(c)}")
         took = int(ask(c, "info").split("up_ms=")[1]) - since
         print(f"short circuit at {ma} mA: off after {took} ms or less")
-        need(100 <= took < 300, f"short circuit: {took} ms")
+        need(tenths * 100 <= took < tenths * 100 + 50, f"short circuit: {took} ms")
+    need(ask(c, "config short_off 5") == "ok", "the default time")
+
+    def capacitor(mf, ohm):
+        """Empty at first. A starting motor looks like a very large one with a resistor."""
+        volts, last, dt = 0, c.tick, 0
+
+        def load(mv):
+            nonlocal volts, last, dt
+            if c.tick != last:
+                last, dt = c.tick, (c.tick - last) / c.tick_every / 20  # the plant asks 20 times per update
+            ma = (mv - volts) / ohm
+            volts += (mv - volts) * min(1, dt / (ohm * mf))
+            return ma
+        return load
+    for mf, ohm, ma in ((47, 0.03, 300), (220, 0.03, 1000), (90, 0.1, 500), (1000, 0.02, 5000)):
+        off()
+        ask(c, f"set 5000 {ma}")
+        need(ask(c, "on") == "ok", "on")
+        c.until(lambda: c.stage()[0] == "pwm", "switching starts")
+        plant.v, plant.load = 0, capacitor(mf, ohm)
+        c.until(lambda: c.is_off() or plant.v > 700, "0.7 V", 20000)
+        need(not c.is_off(), f"{mf} mF at {ma} mA is no short: {values(c)}")
+    print("capacitors and motors are no short circuit")
     for mv, ma, ohm in ((5000, 1000, 0.7), (300, 1000, 0.25)):
         plant.load = ohms(1000)
         start(mv, ma)
@@ -898,7 +1009,8 @@ def test_output(c):
     press()
     settle(2000, "button on")
     c.power_button()
-    need(c.is_off() and not c.pa_out & 1 << 10, "the power button stops the output")
+    need(c.is_off() and "why" not in values(c), "the power button stops the output, which is no fault")
+    c.until(lambda: not c.pa_out & 1 << 10, "the supply goes off after the sound", 40000)
     c.power_button()
     c.run(3000000)
     start()
@@ -979,12 +1091,20 @@ def main():
     need(re.search(r"knob1=0 knob2=20 btn=1", line), line)
     need("set_mv=5410 set_ma=1000" in line, f"5 clicks up, 4 of them fast: {line}")
     release(c)
-    for _ in range(3):  # coarse mode is on after the BTN1 press
+    for _ in range(3):  # the first press selects 0.1 V
         c.run(900000)
         turn(c, 1)
-    need("set_mv=5710 set_ma=1000" in ask(c, "read"), "3 slow coarse clicks raise it by 0.30 V")
+    need("set_mv=5710 set_ma=1000" in ask(c, "read"), "3 slow clicks raise it by 0.30 V")
     press_left(c)
     release(c)
+    c.frozen = True
+    turn(c, 2)
+    c.frozen = False
+    need("set_mv=7710 set_ma=1000" in ask(c, "read"), "then 1 V, not more when turned fast")
+    turn(c, -2)
+    press_left(c)
+    release(c)
+    c.run(900000)
     turn(c, 1)
     need("set_mv=5720 set_ma=1000" in ask(c, "read"), "back to fine steps")
     for bad in ("set 2000", "set 2000 100x", "set -2000 100", "set 9999999999 100", "set  2000 100"):
@@ -1031,11 +1151,20 @@ def main():
         c.run(3000000)
         need(c.usbc.regs[0x16] == off and c.usbc.regs[0x13] == 2, f"USB-C port at {mv} mV input")
     c.power_button()
+    c.until(lambda: not c.pa_out & 1 << 10, "the supply goes off after the sound", 40000)
     c.run(3000000)
     need(not c.pa_out & 1 << 10 and "on=0" in ask(c, "info"), "off stays off, USB still answers")
     need(c.usbc.regs[0x16] == 1, "the USB-C port goes off with the P200")
+    before = values(c)["set_mv"]
+    turn(c, 3)
+    c.pc_in = 0x2000
+    c.run(1500000)
     c.power_button()
     need(c.pa_out & 1 << 10 and "on=1" in ask(c, "info"), "the next press switches it on")
+    v = values(c)
+    need(v["set_mv"] == before and v["mode"] == "off" and c.is_off(), f"knob and button do nothing while it is off: {v}")
+    c.pc_in = 0x6000
+    c.run(1500000)
     c.pc15 = 1
     c.run(3000000)
     need("on=0" in ask(c, "info"), "holding the button toggles only once")
@@ -1048,6 +1177,7 @@ def main():
     configure(c)
     test_output(c)
     test_settings_and_fan(image)
+    test_sounds(image)
     test_update(c, raw)
     need(ask(c, "bootloader") == "ok", "bootloader command")
     c.until(lambda: c.resets, "bootloader command resets the chip")

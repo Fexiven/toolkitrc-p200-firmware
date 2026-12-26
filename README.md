@@ -20,7 +20,8 @@ It installs over USB. You do not have to open the device, and you can go back to
 - Constant voltage, current limit and power limit (100 W with the AC module, 210 W with DC input)
 - Brings the voltage down when switching off, so nothing is left on the terminals
 - USB-C charging port: shows voltage and power in the menu and counts it towards the 100 W of the AC module
-- Switches off on a short circuit after 0.1 seconds (can be turned off in the menu)
+- Switches off on a short circuit after 0.5 seconds (adjustable from 0.1 to 2 seconds, or off)
+- Short tones for power, output on and off, a refused start, reaching a limit and faults, with adjustable volume
 - Quiet fan control without speed jumps
 - Adjustable ramp speed, minimum input voltage and brightness, all saved
 - Shows how long the output has been on and the energy it delivered
@@ -88,16 +89,20 @@ restarts the P200 into its bootloader by itself.
 | Control | Main screen | Menu |
 |---|---|---|
 | Turn **A** | current limit | select a line |
-| Press **A** | step size x1 / x10, the digit it changes is underlined | |
+| Press **A** | choose the digit that the knobs change (underlined): 0.01, 0.1 or 1 | close the menu |
 | Hold **A** | open the menu | close the menu |
 | Turn **V** | voltage | change the value |
 | Press **V** | output on / off | output off |
 | Power button | on / off | on / off |
 
-The label at the top left shows the state: **On**, **Off**, **Limit A** (holding the current limit) or **Limit W** (holding
-the power limit). A red **Off** means that the output switched itself off, with the reason below. The USB symbol at
-the bottom appears when a PC is connected (blue), or with the power in watts when a device is charging (green). The menu
-has more details about the port. The graph shows the last two minutes, voltage above current, each scaled to its highest value.
+The label at the top left shows the state: **On**, **Off**, **Limit A** (holding the current limit), **Limit W** (holding
+the power limit) or **Stopping** (bringing the voltage down). While a limit is active, its value turns orange. A red
+**Off** means that the output switched itself off, with the reason below. After switching off, the screen shows the energy
+that was delivered instead of the power.
+
+The USB symbol at the bottom appears when a PC is connected (blue), or with the power in watts when a device is charging
+(green). The menu has more details about the port. The graph shows the last two minutes, voltage above current. The number
+next to each line is the value at its top.
 
 The output needs AC or a DC input. USB alone only powers the screen and the controls.
 

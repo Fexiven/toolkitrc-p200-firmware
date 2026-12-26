@@ -33,6 +33,7 @@ static void stop(void)
 	line(SDA, 0);
 	line(SCL, 1);
 	line(SDA, 1);
+	service(); /* several transfers in a row take more than a millisecond */
 }
 /* Clocks out 8 bits and the acknowledge bit, returns the 9 bits seen on the bus. */
 static uint32_t transfer(uint32_t byte, int ack)

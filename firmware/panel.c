@@ -3,6 +3,7 @@
 #include "output.h"
 #include "panel.h"
 #include "settings.h"
+#include "sound.h"
 
 /* ---- power button: PC15, high while pressed. Each press toggles. ----
  * PA10 holds the main supply. While off with USB connected, the chip keeps running with a
@@ -15,14 +16,17 @@ void set_power(int on)
 	if (on) {
 		BSRR(GPIOA) = 1u << 10;
 	} else {
+		out_stop(0);
 		backlight(0);
-		BRR(GPIOA) = 1u << 10;
+		sound_play(SOUND_POWER_OFF);
 	}
 }
 
 static void power_poll(void) /* every millisecond */
 {
 	static uint8_t held = 1, ms; /* a button held at power-on does nothing until released */
+	if (!powered && !sound_playing())
+		BRR(GPIOA) = 1u << 10;
 	int pressed = (IDR(GPIOC) >> 15) & 1;
 	ms = pressed != held ? ms + 1 : 0;
 	if (ms < 30)
@@ -37,28 +41,34 @@ static void power_poll(void) /* every millisecond */
 int32_t knob_steps[2];
 uint8_t buttons = 3;
 
-uint8_t coarse;
+uint8_t digit;
 uint8_t menu_open;
 int menu_row = FIRST_IN_MENU;
 
-/* Main screen: knob A sets the current, knob V the voltage. One click is one step, times 10
- * in coarse mode, times 10 when turned fast. Menu: knob A selects, knob V changes. */
+/* Main screen: knob A sets the current, knob V the voltage. One click changes the
+ * underlined digit, or the next higher one when turned fast, but never more than 1 V or 1 A.
+ * Menu: knob A selects, knob V changes. While switched off, clicks are dropped. */
 static void knobs_apply(void)
 {
 	static int32_t used[2];
 	static uint32_t last_click[2];
+	static const uint8_t factor[] = { 1, 10, 100, 100 };
 	for (int k = 0; k < 2; k++) {
 		int32_t clicks = (knob_steps[k] - used[k]) / 4;
 		if (!clicks)
 			continue;
 		used[k] += clicks * 4;
+		if (!powered)
+			continue;
 		int fast = uptime_ms - last_click[k] < 40;
 		last_click[k] = uptime_ms;
 		if (!menu_open) {
 			int i = k ? VOLTAGE : CURRENT;
-			setting_change(i, clicks * setting_info[i].step * (coarse ? 10 : 1) * (fast ? 10 : 1));
+			setting_change(i, clicks * setting_info[i].step * factor[digit + fast]);
 		} else if (k) {
 			setting_change(menu_row, clicks * setting_info[menu_row].step);
+			if (menu_row == SOUND)
+				sound_play(SOUND_START); /* to hear the volume */
 		} else {
 			menu_row += clicks;
 			if (menu_row < FIRST_IN_MENU) menu_row = FIRST_IN_MENU;
@@ -67,7 +77,8 @@ static void knobs_apply(void)
 	}
 }
 
-/* Left button: a short press changes the step size, holding it opens or closes the menu.
+/* Left button: holding it opens the menu. A short press selects the digit that the knobs change,
+ * or closes the menu.
  * Right button: output on or off. In the menu it only switches off, so that turning the knob
  * cannot switch the output on by accident. */
 static void buttons_apply(uint8_t now)
@@ -82,8 +93,12 @@ static void buttons_apply(uint8_t now)
 		menu_open = !menu_open;
 		done = 1;
 	}
-	if (~now & buttons & 1 && !done && !menu_open)
-		coarse = !coarse;
+	if (~now & buttons & 1 && !done) {
+		if (menu_open)
+			menu_open = 0;
+		else
+			digit = (digit + 1) % 3;
+	}
 	if (now & ~buttons & 2) {
 		if (out_is_on())
 			out_off();
@@ -102,11 +117,10 @@ void inputs_poll(int tick)
 		for (int k = 0; k < 2; k++)
 			knob_steps[k] -= step[((prev >> (2 * k)) & 3) << 2 | ((now >> (2 * k)) & 3)];
 	prev = now;
-	if (powered)
-		knobs_apply();
-	if (tick)
+	knobs_apply();
+	if (tick) {
 		power_poll();
-	if (tick) { /* a button state counts after 20 ms without change */
+		/* a button state counts after 20 ms without change */
 		uint8_t b = (~IDR(GPIOC) >> 13) & 3;
 		if (b != seen) {
 			seen = b;
@@ -116,5 +130,7 @@ void inputs_poll(int tick)
 		}
 		if (powered)
 			buttons_apply(stable);
+		else
+			buttons = 3; /* a button held while switching on does nothing */
 	}
 }

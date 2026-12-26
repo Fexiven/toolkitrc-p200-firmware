@@ -55,24 +55,18 @@ static void cmd_info(const char *p)
 static void cmd_dump(const char *p)
 {
 	(void)p;
-	uint32_t crc = ~0u;
 	for (uint32_t a = 0; a < FLASH_BYTES; a += 32) {
 		put_hex(FLASH_BASE + a, 8);
 		put_char(' ');
-		for (uint32_t i = 0; i < 32; i++) {
-			uint8_t b = *(volatile uint8_t *)(FLASH_BASE + a + i);
-			put_hex(b, 2);
-			crc ^= b;
-			for (int k = 0; k < 8; k++)
-				crc = (crc >> 1) ^ (0xEDB88320u & -(crc & 1));
-		}
+		for (uint32_t i = 0; i < 32; i++)
+			put_hex(*(volatile uint8_t *)(FLASH_BASE + a + i), 2);
 		put_char('\n');
 		if (!text_flush())
 			return;
 		service();
 	}
 	put_str("crc32 ");
-	put_hex(~crc, 8);
+	put_hex(crc32(FLASH_BASE, FLASH_BYTES), 8);
 	put_char('\n');
 	text_flush();
 }
