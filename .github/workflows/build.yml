@@ -1,9 +1,11 @@
+# Tests every change. On main, a new VERSION in firmware/commands.h is released
+# with the text in docs/release-notes.md. Then the website is published, with
+# the released firmware for the update button.
 name: build
 
 on:
   push:
     branches: [main]
-    tags: ["v*"]
   pull_request:
 
 permissions:
@@ -17,33 +19,60 @@ jobs:
       - uses: cachix/install-nix-action@v32.1.1
       - run: nix develop -c make -C firmware test
       - name: collect
-        if: startsWith(github.ref, 'refs/tags/v')
         run: |
           mkdir dist
           cp firmware/build/p200-open.upga firmware/build/p200-open.raw dist/
           cp tools/flash.sh tools/p200.py dist/
-          cd dist && sha256sum * > SHA256SUMS
+          cd dist && sha256sum -- * > SHA256SUMS
       - uses: actions/upload-artifact@v7
-        if: startsWith(github.ref, 'refs/tags/v')
         with:
           name: p200-open
           path: dist
 
   release:
-    if: startsWith(github.ref, 'refs/tags/v')
+    if: github.event_name == 'push'
     needs: firmware
     runs-on: ubuntu-24.04
+    concurrency: release
     permissions:
       contents: write
     steps:
+      - uses: actions/checkout@v7
       - uses: actions/download-artifact@v8
         with:
           name: p200-open
           path: dist
-      - run: >-
-          gh release create "$TAG" dist/* --repo "$REPO" --title "$TAG"
-          --prerelease --generate-notes
+      - run: |
+          tag=v$(sed -n 's/^#define VERSION "\(.*\)"$/\1/p' firmware/commands.h)
+          if gh release list --limit 1000 --json tagName --jq '.[].tagName' | grep -qxF "$tag"; then
+            echo "$tag is already released"
+          else
+            gh release create "$tag" dist/* --target "$GITHUB_SHA" --title "$tag" \
+              --prerelease --notes-file docs/release-notes.md
+          fi
         env:
           GH_TOKEN: ${{ github.token }}
-          TAG: ${{ github.ref_name }}
-          REPO: ${{ github.repository }}
+
+  website:
+    needs: release
+    runs-on: ubuntu-24.04
+    concurrency: pages
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v7
+      - run: |
+          tag=v$(sed -n 's/^#define VERSION "\(.*\)"$/\1/p' firmware/commands.h)
+          gh release download "$tag" --pattern p200-open.raw --dir web
+        env:
+          GH_TOKEN: ${{ github.token }}
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: web
+      - id: deploy
+        uses: actions/deploy-pages@v5

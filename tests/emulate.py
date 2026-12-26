@@ -670,7 +670,7 @@ def test_sounds(image):
 
 def test_update(c, raw):
     raw = raw + b"\xff" * (-len(raw) % 4)
-    new = raw.replace(b"p200-open 0.4.0", b"p200-open 9.9.9")
+    new = re.sub(rb"p200-open \d\.\d\.\d", b"p200-open 9.9.9", raw)
     need(new != raw, "version string found")
     keep = bytes(c.mu.mem_read(0x08000000, 0x9000))
     for bad in ("ustart b004", "ustart 0", "ustart 101", "w b000 0000", "w 0 000", "w 1 0000", "w fffffffe 0000"):

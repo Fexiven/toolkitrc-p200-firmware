@@ -71,9 +71,9 @@ running and the output is off. Do not publish the file, it contains code from To
 
 ### Update
 
-Download `p200-open.raw` from the [releases](https://github.com/Fexiven/toolkitrc-p200-firmware/releases), open the
-[control panel](https://fexiven.github.io/toolkitrc-p200-firmware/), connect, choose the file and click *Install*. Or use
-the command line:
+Open the [control panel](https://fexiven.github.io/toolkitrc-p200-firmware/), connect and click *Update*. The button appears
+when there is a newer version. Or download `p200-open.raw` from the
+[releases](https://github.com/Fexiven/toolkitrc-p200-firmware/releases) and use the command line:
 
 ```sh
 python3 p200.py --port /dev/ttyACM0 update p200-open.raw
